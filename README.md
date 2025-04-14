@@ -7,3 +7,6 @@ BUY THE DIP DIP DIP TRUMP TRUMP T
 love life laughther live
 
 invest invest invest
+
+
+HOME HOME 
