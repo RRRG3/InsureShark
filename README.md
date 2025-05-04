@@ -13,3 +13,6 @@ HOME HOME
 
 
 money money money 
+
+
+ok ra chim=ntu 
