@@ -19,3 +19,6 @@ ok ra chim=ntu
 
 
 cool in the name of teh lord 
+
+oh man 
+
