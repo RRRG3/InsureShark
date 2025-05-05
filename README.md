@@ -22,3 +22,5 @@ cool in the name of teh lord
 
 oh man 
 
+software fucking things i dont understand 
+
