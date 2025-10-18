@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>GCP Lab Landing</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: linear-gradient(135deg, #0f172a, #1e293b);
+      --card-bg: rgba(15, 23, 42, 0.75);
+      --text-primary: #f8fafc;
+      --text-secondary: #cbd5f5;
+      --accent: #38bdf8;
+      --accent-strong: #0ea5e9;
+      --shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.45);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text-primary);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1.5rem;
+    }
+
+    main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: clamp(2rem, 5vw, 4rem);
+      max-width: 1080px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 2.5rem;
+    }
+
+    header .badge {
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+      border-radius: 999px;
+      padding: 0.3rem 1rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+      font-size: 0.75rem;
+    }
+
+    h1 {
+      font-size: clamp(2.2rem, 5vw, 3.6rem);
+      line-height: 1.1;
+      margin: 0;
+      font-weight: 700;
+    }
+
+    p.lead {
+      max-width: 48rem;
+      font-size: 1.1rem;
+      color: var(--text-secondary);
+      line-height: 1.7;
+    }
+
+    .card {
+      background: var(--card-bg);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 24px;
+      padding: clamp(1.5rem, 3vw, 2.5rem);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(18px);
+      transition: transform 200ms ease, border-color 200ms ease;
+    }
+
+    .card:hover {
+      transform: translateY(-6px);
+      border-color: rgba(56, 189, 248, 0.5);
+    }
+
+    .card h2 {
+      margin-top: 0;
+      font-size: 1.35rem;
+      font-weight: 600;
+    }
+
+    .card p {
+      margin-bottom: 1.5rem;
+      color: var(--text-secondary);
+      line-height: 1.6;
+    }
+
+    .card pre {
+      background: rgba(15, 23, 42, 0.6);
+      padding: 1rem;
+      border-radius: 16px;
+      font-size: 0.9rem;
+      overflow: auto;
+      border: 1px solid rgba(148, 163, 184, 0.18);
+    }
+
+    .input-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: center;
+      margin-bottom: 1rem;
+    }
+
+    label {
+      font-weight: 600;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      min-width: 200px;
+      padding: 0.75rem 1rem;
+      border-radius: 12px;
+      border: 1px solid rgba(148, 163, 184, 0.4);
+      background: rgba(15, 23, 42, 0.55);
+      color: var(--text-primary);
+      font-size: 1rem;
+      transition: border-color 200ms ease, box-shadow 200ms ease;
+    }
+
+    input[type="text"]:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.25);
+    }
+
+    button {
+      padding: 0.75rem 1.5rem;
+      border-radius: 14px;
+      border: none;
+      font-weight: 600;
+      font-size: 1rem;
+      cursor: pointer;
+      background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+      color: #0f172a;
+      box-shadow: 0 10px 30px -12px rgba(56, 189, 248, 0.6);
+      transition: transform 150ms ease, box-shadow 200ms ease;
+    }
+
+    button:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 16px 45px -18px rgba(56, 189, 248, 0.8);
+    }
+
+    .status-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 1rem;
+      margin-top: 1rem;
+    }
+
+    .status-item {
+      background: rgba(15, 23, 42, 0.55);
+      border-radius: 18px;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      padding: 1rem 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+    }
+
+    .status-item span.title {
+      font-weight: 600;
+      color: #e2e8f0;
+    }
+
+    .status-item span.value {
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+    }
+
+    footer {
+      text-align: center;
+      padding: 2rem 1rem 3rem;
+      color: rgba(226, 232, 240, 0.6);
+      font-size: 0.85rem;
+    }
+
+    a.link {
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 500;
+    }
+
+    a.link:hover {
+      text-decoration: underline;
+    }
+
+    .sparkle {
+      position: absolute;
+      inset: auto auto 15% 60%;
+      width: clamp(180px, 25vw, 280px);
+      height: clamp(180px, 25vw, 280px);
+      background: radial-gradient(circle at center, rgba(56, 189, 248, 0.35), transparent 65%);
+      filter: blur(0px);
+      opacity: 0.85;
+      pointer-events: none;
+      z-index: -1;
+    }
+
+    .glow-ring {
+      position: absolute;
+      top: -20%;
+      right: -12%;
+      width: clamp(260px, 32vw, 360px);
+      height: clamp(260px, 32vw, 360px);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 50%;
+      opacity: 0.4;
+      pointer-events: none;
+      z-index: -1;
+    }
+
+    .hero-card {
+      position: relative;
+      overflow: hidden;
+      padding: clamp(2.5rem, 4vw, 3.5rem);
+    }
+
+    .hero-card::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at top left, rgba(148, 163, 184, 0.18), transparent 70%);
+      opacity: 0.5;
+      pointer-events: none;
+    }
+
+    @media (max-width: 720px) {
+      header {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+
+      .sparkle {
+        inset: auto auto 10% 40%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <section class="card hero-card">
+      <div class="sparkle"></div>
+      <div class="glow-ring"></div>
+      <header>
+        <span class="badge">GCP Lab Starter</span>
+      </header>
+      <h1>Launch a production-ready demo on Google Cloud in minutes.</h1>
+      <p class="lead">
+        This micro app ships a polished landing page, a dependable health check, and an interactive Echo API for
+        integration tests. Deploy it to App Engine Standard or containerize it for Cloud Run—no boilerplate required.
+      </p>
+      <div class="status-grid">
+        <div class="status-item">
+          <span class="title">App Engine Health</span>
+          <span class="value">GET <code>/healthz</code></span>
+        </div>
+        <div class="status-item">
+          <span class="title">API Sandbox</span>
+          <span class="value">GET <code>/api/echo?q=hello</code></span>
+        </div>
+        <div class="status-item">
+          <span class="title">Ready to Deploy</span>
+          <span class="value">gcloud app deploy</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="echo-demo">
+      <h2 id="echo-demo">Interactive Echo Console</h2>
+      <p>
+        Use the Echo API to validate request handling, automated testing, or simply confirm network routing. Enter a
+        value below and see the JSON payload stream back instantly.
+      </p>
+      <div class="input-row">
+        <label for="q">Message</label>
+        <input id="q" name="q" type="text" placeholder="Try 'Deploying to GCP!'" />
+        <button id="btn" type="button">Send Request</button>
+      </div>
+      <pre id="out">{
+  "echo": "",
+  "time": ""
+}</pre>
+    </section>
+
+    <section class="card" aria-labelledby="deploy-guide">
+      <h2 id="deploy-guide">Deployment Quickstart</h2>
+      <p>Follow these commands to authenticate, configure, and deploy the application to Google Cloud.</p>
+      <div class="grid">
+        <div>
+          <h3>App Engine Standard</h3>
+          <pre>gcloud init
+gcloud config set project YOUR_PROJECT_ID
+gcloud app create --region=us-central
+gcloud app deploy
+gcloud app browse</pre>
+        </div>
+        <div>
+          <h3>Container (Cloud Run)</h3>
+          <pre>gcloud builds submit --tag gcr.io/YOUR_PROJECT_ID/gcp-lab-app
+gcloud run deploy gcp-lab-app \
+  --image gcr.io/YOUR_PROJECT_ID/gcp-lab-app \
+  --platform managed --region us-central1
+gcloud run services browse gcp-lab-app</pre>
+        </div>
+      </div>
+      <p>
+        Prefer infrastructure-as-code? Wire this app into Terraform or Cloud Deploy for repeatable environments.
+      </p>
+    </section>
+  </main>
+
+  <footer>
+    Built with ❤️ for cloud labs. Need more features? <a class="link" href="https://cloud.google.com/appengine/docs/standard" target="_blank" rel="noreferrer">Explore App Engine guides</a>.
+  </footer>
+
+  <script>
+    async function runEcho() {
+      const q = encodeURIComponent(document.getElementById("q").value || "hi");
+      const out = document.getElementById("out");
+      out.textContent = "Fetching...";
+      try {
+        const res = await fetch(`/api/echo?q=${q}`);
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const data = await res.json();
+        out.textContent = JSON.stringify(data, null, 2);
+      } catch (error) {
+        out.textContent = JSON.stringify({ error: error.message }, null, 2);
+      }
+    }
+
+    document.getElementById("btn").addEventListener("click", runEcho);
+    document.getElementById("q").addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        runEcho();
+      }
+    });
+  </script>
+</body>
+</html>

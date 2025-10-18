@@ -1,0 +1,13 @@
+runtime: nodejs20
+instance_class: F1
+handlers:
+  - url: /healthz
+    script: auto
+  - url: /api/.*
+    script: auto
+  - url: /
+    static_files: public/index.html
+    upload: public/index.html
+  - url: /(.*)
+    static_files: public/\1
+    upload: public/(.*)
