@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html>
+<body>
+<canvas id="c16" width="16" height="16"></canvas>
+<canvas id="c48" width="48" height="48"></canvas>
+<canvas id="c128" width="128" height="128"></canvas>
+<script>
+function drawIcon(canvas, size) {
+  const ctx = canvas.getContext('2d');
+  // Background
+  ctx.fillStyle = '#0a0a0f';
+  ctx.fillRect(0, 0, size, size);
+  // Gradient fin
+  const gradient = ctx.createLinearGradient(0, 0, size, size);
+  gradient.addColorStop(0, '#FF1744');
+  gradient.addColorStop(1, '#FF6B35');
+  ctx.fillStyle = gradient;
+  // Shark fin shape
+  ctx.beginPath();
+  const cx = size * 0.5, cy = size * 0.5;
+  ctx.moveTo(cx, size * 0.15);
+  ctx.quadraticCurveTo(cx + size * 0.35, cy, cx + size * 0.35, size * 0.75);
+  ctx.lineTo(cx - size * 0.25, size * 0.75);
+  ctx.quadraticCurveTo(cx - size * 0.1, cy, cx, size * 0.15);
+  ctx.fill();
+  return canvas.toDataURL('image/png');
+}
+['16','48','128'].forEach(s => {
+  const canvas = document.getElementById('c'+s);
+  const data = drawIcon(canvas, parseInt(s));
+  const link = document.createElement('a');
+  link.download = 'icon'+s+'.png';
+  link.href = data;
+  document.body.appendChild(link);
+  link.textContent = 'icon'+s+'.png';
+});
+</script>
+</body>
+</html>

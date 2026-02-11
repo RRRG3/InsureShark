@@ -1,0 +1,1536 @@
+/**
+ * InsureShark 🦈 — Side Panel Controller
+ * Manages UI interactions and coordinates with the negotiation engine
+ */
+
+// ===== Inline Engine (no ES module support in Chrome extension pages) =====
+// We inline the engine logic directly since Chrome extensions don't support ES modules in side panels
+
+// ===== TACTICS =====
+const TACTICS = {
+  COMPETITOR_CARD: { id: 'competitor_card', name: 'The Competitor Card', icon: '🃏', intensity: 7, phase: ['PRESSURE', 'ESCALATION'],
+    templates: { opening: ["I've been doing some research and I received a quote from {competitor} for ${competitorRate}/month for the same coverage level. That's ${savings} less than what I'm currently paying. I'd really like to stay, but I need you to match or beat that rate.", "Before we continue, I should mention that {competitor} has offered me ${competitorRate}/month with comparable coverage. I'm seriously considering switching unless we can work something out today."], followUp: ["I understand you may not be able to match exactly, but I need to see a significant reduction. What's the best you can offer?", "That's not quite competitive with what I've been quoted elsewhere. Can you do better?"], counterObjections: { "cant_match": "I understand there are limits. In that case, I may need to proceed with the competing offer. Unless there's someone else I can speak with who has more flexibility?" } }
+  },
+  LOYALTY_PLAY: { id: 'loyalty_play', name: 'The Loyalty Play', icon: '🤝', intensity: 5, phase: ['OPENING', 'PRESSURE'],
+    templates: { opening: ["I've been a loyal customer for {years} years now, and in all that time I've had {claims} claims. I was surprised to see my premium increase. I'd like to understand why a long-standing customer with a clean record isn't being rewarded.", "Can you pull up my account history? You'll see {years} years of on-time payments and a spotless record. I think that kind of loyalty deserves a better rate than ${currentPremium}/month."], followUp: ["I believe long-term customers with clean records should be getting better rates, not worse. What loyalty discounts are available?", "I know you value retention. Losing a {years}-year customer over a rate increase doesn't make business sense."], counterObjections: { "rates_went_up": "I understand rates change, but a loyal customer with no claims shouldn't absorb the same increases as high-risk drivers." } }
+  },
+  CANCELLATION_BLUFF: { id: 'cancellation_bluff', name: 'The Cancellation Threat', icon: '💀', intensity: 9, phase: ['PRESSURE', 'ESCALATION'],
+    templates: { opening: ["I've decided to cancel my policy. Before I do, I wanted to give you one last opportunity to retain me. Is there anything you can offer?", "I'm going to be straightforward — I'm prepared to switch today. My rate of ${currentPremium} doesn't reflect my value as a customer. What can you do to keep me?"], followUp: ["That's not enough to keep me. I can get ${competitorRate} elsewhere. Either we get close or I need to proceed with cancellation.", "Can you transfer me to your cancellation or retention department? They may have different offers."], counterObjections: { "gap_coverage": "I've already lined up a new policy. No gap. I just need my cancellation processed unless you can offer something better." } }
+  },
+  RETENTION_TRANSFER: { id: 'retention_transfer', name: 'Retention Department', icon: '📞', intensity: 8, phase: ['ESCALATION'],
+    templates: { opening: ["I appreciate your help, but I think I need to speak with your retention or loyalty department. They may have access to offers not available at this level.", "I'd like to be transferred to your cancellation department, please. I want to discuss my options for either reducing my rate or ending my policy."], followUp: ["Thank you for the transfer. I've been a customer for {years} years with no claims. I need a rate that reflects that.", "What retention offers do you currently have available? I'm looking for a meaningful reduction, not a token discount."], counterObjections: { "no_retention_dept": "In that case, may I speak with a supervisor who has authority to adjust rates beyond standard pricing?" } }
+  },
+  SUPERVISOR_ESCALATION: { id: 'supervisor_escalation', name: 'Supervisor Escalation', icon: '⬆️', intensity: 8, phase: ['ESCALATION'],
+    templates: { opening: ["I appreciate your help, but I feel we've reached the limit of what you can offer. Could I please speak with a supervisor who has more authority?", "I don't want to take up more of your time if you're unable to make further adjustments. Can you please escalate this to a manager?"], followUp: ["As a supervisor, I trust you have broader flexibility. I'm a {years}-year customer with a clean record paying ${currentPremium}/month. That's too high.", "I'm at the point where I need to decide today. I have quotes at ${competitorRate}. What's the best you can authorize?"], counterObjections: { "same_answer": "With all due respect, I'm not satisfied. What is the formal process for filing a complaint about rate increases?" } }
+  },
+  REGULATORY_CARD: { id: 'regulatory_card', name: 'The Regulatory Card', icon: '⚖️', intensity: 9, phase: ['ESCALATION'],
+    templates: { opening: ["Under {state} insurance regulations, I'm entitled to a written explanation for any premium increase. Can you provide that?", "I've reviewed my state's Department of Insurance guidelines. I have the right to request a detailed breakdown of factors that led to my rate increase."], followUp: ["If this increase can't be justified by individual risk factors, I'd like to file a formal complaint with the insurance commissioner. But first, I'd prefer we resolve this.", "I'm aware that {state} has regulations around unfair rate discrimination. I want to make sure my increase is based on legitimate factors."], counterObjections: { "state_approved": "I understand it was approved at the market level, but my individual rate should reflect my unchanged risk profile." } }
+  },
+  BUNDLE_PROBE: { id: 'bundle_probe', name: 'The Bundle Probe', icon: '📦', intensity: 4, phase: ['INFORMATION', 'PRESSURE'],
+    templates: { opening: ["Can you run a full discount audit on my account? I want every available discount applied — multi-car, multi-policy, homeowner, professional association, alumni, military, everything.", "What's the maximum discount stack I can get? Safe driver, low mileage, anti-theft, good credit, paperless, autopay — combine everything."], followUp: ["Can you also check occupational or affinity group discounts? I work in {occupation}.", "Are there any new discounts introduced since my last renewal that I'm not taking advantage of?"], counterObjections: { "already_applied": "Can you list exactly which discounts are currently applied? I want to verify none dropped off during renewal." } }
+  },
+  DEDUCTIBLE_TRADE: { id: 'deductible_trade', name: 'The Deductible Trade', icon: '🔄', intensity: 3, phase: ['PRESSURE', 'CLOSE'],
+    templates: { opening: ["I'm willing to increase my deductible from ${currentDeductible} to ${newDeductible} for a meaningful premium reduction. What would that save?", "Since I have a clean record and rarely claim, a higher deductible makes sense. Show me savings at ${newDeductible}."], followUp: ["Good start. Now combine that with the other discounts we discussed. What's my new total?", "If I raise my deductible AND add a bundled policy, what's the combined impact?"], counterObjections: { "risk_warning": "I understand the risk. With my clean record and emergency fund, I'm comfortable trading higher deductible for monthly savings." } }
+  },
+  GOOD_DRIVER: { id: 'good_driver', name: 'The Safe Driver Card', icon: '🏆', intensity: 4, phase: ['OPENING', 'INFORMATION'],
+    templates: { opening: ["Can you confirm what safe driver discounts are applied? I've had a clean record for {cleanYears} years — no accidents, no tickets, no claims.", "My MVR report is spotless. I should be in your lowest risk tier. Is my premium reflecting that?"], followUp: ["If my record is this clean, why isn't my premium lower? What other factors are driving it up?", "Do you offer accident forgiveness or claim-free rewards? After {cleanYears} years I should benefit."], counterObjections: { "other_factors": "My driving record should be the primary weight. A clean record for {cleanYears} years should outweigh market increases." } }
+  },
+  ANNUAL_PAYMENT: { id: 'annual_payment', name: 'Annual Payment Discount', icon: '💳', intensity: 2, phase: ['INFORMATION', 'CLOSE'],
+    templates: { opening: ["What discount do I get for paying annually instead of monthly? I'm willing to pay upfront if savings are worth it.", "I know monthly payments usually include fees. What's the actual cost difference between monthly and annual?"], followUp: ["Combined with other adjustments, what's my new total annual premium?", "Any additional discounts for autopay combined with annual billing?"], counterObjections: { "no_discount": "Most carriers offer 5-15% for annual payment. That's surprising and another reason competing offers look more attractive." } }
+  },
+  SILENCE_PRESSURE: { id: 'silence_pressure', name: 'The Strategic Pause', icon: '🤫', intensity: 6, phase: ['PRESSURE', 'ESCALATION'],
+    templates: { opening: ["I need to review my options. I have several competing quotes and will decide within 24 hours.", "I'm not ready to commit at this rate. I've got other offers to review. Is this the absolute best before I go?"], followUp: ["Before I go, is there anything else — any final offer — you'd like to put on the table?", "I want to give you every opportunity to keep me. But the ball is in your court."], counterObjections: { "urgency_to_keep": "I appreciate the urgency. But I need the numbers to make sense. What's your final offer?" } }
+  },
+  FINAL_OFFER: { id: 'final_offer', name: 'The Final Offer', icon: '🔨', intensity: 10, phase: ['CLOSE'],
+    templates: { opening: ["Here's where I am: I need my premium at or below ${targetRate}/month with current coverage maintained. Can you make that happen, yes or no?", "I'm ready to decide right now. ${targetRate}/month is my number. If you can hit that, I'll renew today. If not, I have a competing policy ready."], followUp: ["Before I confirm: all coverage limits and deductibles remain the same, correct? And this rate is locked for the full term?", "Thank you. I'd like a written confirmation email showing the new premium, effective immediately."], counterObjections: { "cant_reach": "What IS the absolute lowest you can go? Give me your final number and I'll decide.", "close_but_not_exact": "How close can you get? If within $10-15 of my target, I can work with that. But full coverage must be maintained." } }
+  }
+};
+
+function getTacticsForPhase(phase) {
+  return Object.values(TACTICS).filter(t => t.phase.includes(phase));
+}
+
+function fillTemplate(template, variables) {
+  let filled = template;
+  for (const [key, value] of Object.entries(variables)) {
+    filled = filled.replace(new RegExp(`\\{${key}\\}`, 'g'), value);
+    filled = filled.replace(new RegExp(`\\$\\{${key}\\}`, 'g'), `$${value}`);
+  }
+  return filled;
+}
+
+// ===== KNOWLEDGE BASE =====
+const INSURANCE_DISCOUNTS = {
+  auto: [
+    { name: 'Safe Driver / Good Driver', avgSavings: '10-25%', description: 'Clean driving record for 3-5+ years' },
+    { name: 'Multi-Car', avgSavings: '10-25%', description: 'Multiple vehicles on same policy' },
+    { name: 'Multi-Policy / Bundle', avgSavings: '5-20%', description: 'Bundle auto with home/renters' },
+    { name: 'Good Student', avgSavings: '5-15%', description: 'Full-time student with B average+' },
+    { name: 'Defensive Driving Course', avgSavings: '5-15%', description: 'Complete approved course' },
+    { name: 'Low Mileage', avgSavings: '5-15%', description: 'Under 7,500-10,000 miles/year' },
+    { name: 'Anti-Theft Device', avgSavings: '5-15%', description: 'Alarm, GPS, VIN etching' },
+    { name: 'Paid-in-Full / Annual', avgSavings: '5-12%', description: 'Pay full premium upfront' },
+    { name: 'Automatic Payment', avgSavings: '3-8%', description: 'Enroll in autopay/EFT' },
+    { name: 'Paperless Billing', avgSavings: '2-5%', description: 'Electronic statements' },
+    { name: 'Loyalty / Tenure', avgSavings: '5-15%', description: 'Long-term customer 3-5+ years' },
+    { name: 'Military / Veteran', avgSavings: '5-15%', description: 'Active military or veteran' },
+    { name: 'Professional Group', avgSavings: '3-10%', description: 'Professional/alumni association' },
+    { name: 'Telematics / Usage-Based', avgSavings: '10-30%', description: 'Driving monitoring app/device' },
+    { name: 'Vehicle Safety Features', avgSavings: '5-10%', description: 'ABS, airbags, collision avoidance' },
+    { name: 'Homeowner', avgSavings: '3-10%', description: 'Own your home (even without bundle)' },
+    { name: 'Good Credit', avgSavings: '10-25%', description: 'Good credit/insurance score' },
+    { name: 'New Car', avgSavings: '5-10%', description: 'Vehicle less than 3 years old' }
+  ],
+  home: [
+    { name: 'Multi-Policy / Bundle', avgSavings: '5-20%', description: 'Bundle with auto' },
+    { name: 'Security System', avgSavings: '5-15%', description: 'Monitored alarm/smart security' },
+    { name: 'Claims-Free', avgSavings: '5-20%', description: 'No claims for 3-5+ years' },
+    { name: 'New Roof', avgSavings: '5-20%', description: 'Replaced within 10 years' },
+    { name: 'New Home', avgSavings: '5-15%', description: 'Built within last 10 years' },
+    { name: 'Impact-Resistant Roof', avgSavings: '5-35%', description: 'Class 4 roofing materials' },
+    { name: 'Paid-in-Full', avgSavings: '5-12%', description: 'Pay full premium upfront' },
+    { name: 'Gated Community', avgSavings: '5-10%', description: 'HOA or gated neighborhood' },
+    { name: 'Fire / Smoke Detectors', avgSavings: '2-5%', description: 'Hardwired smoke and CO detectors' },
+    { name: 'Sprinkler System', avgSavings: '5-10%', description: 'Whole-home sprinkler system' },
+    { name: 'Retired / Work from Home', avgSavings: '3-10%', description: 'Home occupied during day' },
+    { name: 'Loyalty', avgSavings: '5-15%', description: 'Long-term customer' },
+    { name: 'Wind Mitigation', avgSavings: '10-45%', description: 'Wind-resistant features (FL & coastal)' },
+    { name: 'Good Credit', avgSavings: '10-25%', description: 'Good credit score' }
+  ],
+  renters: [
+    { name: 'Multi-Policy Bundle', avgSavings: '5-15%', description: 'Bundle with auto insurance' },
+    { name: 'Security System', avgSavings: '5-10%', description: 'Monitored alarm or smart locks' },
+    { name: 'Smoke/CO Detectors', avgSavings: '2-5%', description: 'Working detectors in unit' },
+    { name: 'Claims-Free', avgSavings: '5-15%', description: 'No claims in 3+ years' },
+    { name: 'Paid-in-Full', avgSavings: '5-10%', description: 'Annual payment' },
+    { name: 'Autopay/Paperless', avgSavings: '3-8%', description: 'Auto-pay + e-billing' },
+    { name: 'Good Credit', avgSavings: '5-15%', description: 'Good credit score' },
+    { name: 'Gated Community', avgSavings: '3-8%', description: 'Secured building or gated complex' },
+    { name: 'Loyalty', avgSavings: '3-10%', description: 'Multi-year customer' },
+    { name: 'Higher Deductible', avgSavings: '5-15%', description: 'Raise deductible from $500 to $1000+' }
+  ],
+  life: [
+    { name: 'Non-Smoker / Tobacco-Free', avgSavings: '20-50%', description: 'No tobacco use in 12+ months' },
+    { name: 'Preferred Plus / Elite', avgSavings: '15-30%', description: 'Exceptional health + BMI' },
+    { name: 'Annual Payment', avgSavings: '5-8%', description: 'Pay annually vs monthly' },
+    { name: 'Term Conversion', avgSavings: '10-20%', description: 'Convert whole to term for savings' },
+    { name: 'Healthy BMI', avgSavings: '5-15%', description: 'BMI within preferred range' },
+    { name: 'No Hazardous Activities', avgSavings: '5-20%', description: 'No skydiving, racing, etc.' },
+    { name: 'Multi-Policy', avgSavings: '5-10%', description: 'Bundle with same carrier' },
+    { name: 'Employer Group Rate', avgSavings: '10-25%', description: 'Group life through employer' },
+    { name: 'Right-Size Coverage', avgSavings: '10-30%', description: 'Reduce face value to actual need' }
+  ],
+  health: [
+    { name: 'Wellness Program', avgSavings: '5-15%', description: 'Complete health assessments/screenings' },
+    { name: 'Non-Smoker', avgSavings: '15-30%', description: 'Tobacco-free discount' },
+    { name: 'HSA-Compatible HDHP', avgSavings: '15-30%', description: 'Switch to high-deductible health plan with HSA' },
+    { name: 'Preventive Care Credits', avgSavings: '3-10%', description: 'Regular check-ups and gym membership' },
+    { name: 'Group Rate (Employer)', avgSavings: '20-40%', description: 'Employer-sponsored group plan' },
+    { name: 'Premium Tax Credits', avgSavings: '20-80%', description: 'ACA marketplace subsidies if eligible' },
+    { name: 'Higher Deductible', avgSavings: '10-25%', description: 'Raise deductible, lower monthly' },
+    { name: 'In-Network Only', avgSavings: '10-20%', description: 'HMO vs PPO savings' },
+    { name: 'Family Plan Optimization', avgSavings: '5-15%', description: 'Right-size plan to actual usage' }
+  ],
+  umbrella: [
+    { name: 'Multi-Policy Bundle', avgSavings: '10-20%', description: 'Bundle with auto+home at same carrier' },
+    { name: 'Clean Claims History', avgSavings: '5-15%', description: 'No claims on underlying policies' },
+    { name: 'Loyalty', avgSavings: '5-10%', description: 'Long-term customer' },
+    { name: 'Higher Underlying Limits', avgSavings: '5-15%', description: 'Raise auto/home liability reduces umbrella cost' },
+    { name: 'Paid-in-Full', avgSavings: '5-10%', description: 'Annual payment' },
+    { name: 'Good Credit', avgSavings: '5-15%', description: 'Good credit score' },
+    { name: 'Right-Size Coverage', avgSavings: '10-25%', description: 'Match coverage to actual net worth' }
+  ],
+  condo: [
+    { name: 'HOA Master Policy Overlap', avgSavings: '10-25%', description: 'Avoid duplicate coverage with HOA policy' },
+    { name: 'Multi-Policy Bundle', avgSavings: '5-15%', description: 'Bundle with auto' },
+    { name: 'Security / Gated', avgSavings: '5-10%', description: 'Secure building with doorman or gate' },
+    { name: 'Claims-Free', avgSavings: '5-15%', description: 'No claims in 3+ years' },
+    { name: 'Fire Floor', avgSavings: '3-8%', description: 'Lower floors (easier fire access)' },
+    { name: 'Paid-in-Full', avgSavings: '5-10%', description: 'Annual payment' },
+    { name: 'Sprinklers / Alarms', avgSavings: '5-10%', description: 'Building fire protection' }
+  ],
+  motorcycle: [
+    { name: 'Safety Course', avgSavings: '5-15%', description: 'MSF or approved riding course' },
+    { name: 'Anti-Theft Device', avgSavings: '5-10%', description: 'GPS tracker, disc lock, alarm' },
+    { name: 'Seasonal/Storage', avgSavings: '10-25%', description: 'Layup/storage period discount' },
+    { name: 'Multi-Vehicle', avgSavings: '10-20%', description: 'Multiple bikes on one policy' },
+    { name: 'Multi-Policy Bundle', avgSavings: '5-15%', description: 'Bundle with auto/home' },
+    { name: 'Clean Record', avgSavings: '10-20%', description: 'No tickets or accidents' },
+    { name: 'Paid-in-Full', avgSavings: '5-10%', description: 'Pay full term upfront' },
+    { name: 'Mature Rider', avgSavings: '5-15%', description: 'Rider age 25+ or experience 5+ years' },
+    { name: 'Association Member', avgSavings: '3-10%', description: 'AMA or riding club member' }
+  ],
+  boat: [
+    { name: 'Boating Safety Course', avgSavings: '5-15%', description: 'Coast Guard or state-approved course' },
+    { name: 'Multi-Policy Bundle', avgSavings: '5-15%', description: 'Bundle with auto/home' },
+    { name: 'Clean Boating Record', avgSavings: '5-15%', description: 'No accidents or violations' },
+    { name: 'Storage Period', avgSavings: '10-30%', description: 'Layup discount while winterized' },
+    { name: 'Diesel Engine', avgSavings: '5-10%', description: 'Lower fire risk vs gasoline' },
+    { name: 'Navigation Equipment', avgSavings: '3-8%', description: 'GPS, radar, VHF radio' },
+    { name: 'Paid-in-Full', avgSavings: '5-10%', description: 'Annual payment' },
+    { name: 'Fire Suppression', avgSavings: '3-8%', description: 'Automatic fire suppression system' }
+  ],
+  business: [
+    { name: 'Business Owner Policy (BOP)', avgSavings: '15-30%', description: 'Bundle general liability + property' },
+    { name: 'Claims-Free', avgSavings: '5-20%', description: 'No claims in 3-5+ years' },
+    { name: 'Safety Program', avgSavings: '5-15%', description: 'Documented safety procedures and training' },
+    { name: 'Multi-Policy Bundle', avgSavings: '10-20%', description: 'Bundle multiple business coverages' },
+    { name: 'Higher Deductible', avgSavings: '5-15%', description: 'Raise deductible for premium savings' },
+    { name: 'Industry Association', avgSavings: '5-10%', description: 'Chamber of commerce / trade group' },
+    { name: 'Paid-in-Full', avgSavings: '5-10%', description: 'Annual payment' },
+    { name: 'Security Measures', avgSavings: '5-10%', description: 'Cameras, alarms, secure entry' },
+    { name: 'Workers Comp Experience Mod', avgSavings: '10-40%', description: 'Low experience modification rate' }
+  ]
+};
+
+const STATE_REGULATIONS = {
+  'California': { rateIncrease: 'Insurers must file rate changes with CA DOI. Consumers can request public hearing.', rightToExplanation: 'Right to detailed written explanation of rate calculation.', department: 'California Department of Insurance', complaintUrl: 'https://www.insurance.ca.gov/01-consumers/101-help/', specialNotes: 'Prop 103 requires prior approval. Credit score cannot be used for auto insurance.' },
+  'Texas': { rateIncrease: 'File-and-use system. Rates filed with TDI.', rightToExplanation: 'Can request explanation of rating factors.', department: 'Texas Department of Insurance', complaintUrl: 'https://www.tdi.texas.gov/consumer/complaints/', specialNotes: 'Benchmark rate system. Ask if insurer is above benchmark.' },
+  'Florida': { rateIncrease: 'Rates filed with FL OIR. Increases over 15% may require hearing.', rightToExplanation: 'Can request individual rating information.', department: 'Florida Office of Insurance Regulation', complaintUrl: 'https://www.myfloridacfo.com/division/consumers/', specialNotes: 'Focus on wind mitigation credits for savings.' },
+  'New York': { rateIncrease: 'Prior approval required for all rate changes.', rightToExplanation: 'Full transparency on rating factors required by law.', department: 'NY Department of Financial Services', complaintUrl: 'https://www.dfs.ny.gov/consumers/file-complaint', specialNotes: 'Strong consumer protection. Threaten DFS complaint for leverage.' },
+  'Default': { rateIncrease: 'Most states require insurers to file rate changes. You can request documentation.', rightToExplanation: 'In most states, you have the right to understand why your rate changed.', department: 'Your State Department of Insurance', complaintUrl: 'https://www.naic.org/state_web_map.htm', specialNotes: 'Contact your state insurance department for specific rights.' }
+};
+
+// ===== PHASES =====
+const PHASES = {
+  OPENING: { name: 'Opening', icon: '🎯', color: '#4ECDC4', tips: ['Be polite but firm — set the tone early', 'Mention your tenure and clean record immediately', 'State that you\'re exploring other options'] },
+  INFORMATION: { name: 'Info Gathering', icon: '🔍', color: '#FFD93D', tips: ['Ask pointed questions about what changed', 'Don\'t accept vague "market conditions" answers', 'Document every reason they give'] },
+  PRESSURE: { name: 'Pressure', icon: '🔥', color: '#FF6B35', tips: ['Deploy competitor quotes now', 'Stack multiple tactics', 'Don\'t accept the first discount offered', 'Push for 15-25% reduction'] },
+  ESCALATION: { name: 'Escalation', icon: '⚡', color: '#FF1744', tips: ['Retention departments have deeper discounts', 'Supervisors can override standard pricing', 'Mentioning regulatory complaints creates urgency'] },
+  CLOSE: { name: 'Close', icon: '🦈', color: '#00E676', tips: ['Get rate in writing', 'Verify ALL coverage is same', 'Get confirmation number', 'Set reminder for next renewal'] }
+};
+
+const PHASE_ORDER = ['OPENING', 'INFORMATION', 'PRESSURE', 'ESCALATION', 'CLOSE'];
+
+// ===== APP STATE =====
+let state = {
+  currentPhase: 'OPENING',
+  isActive: false,
+  customerProfile: null,
+  conversationHistory: [],
+  offersReceived: [],
+  tacticsUsed: [],
+  startTime: null
+};
+
+// ===== DOM HELPERS =====
+const $ = id => document.getElementById(id);
+const $$ = sel => document.querySelectorAll(sel);
+
+// ===== INIT =====
+document.addEventListener('DOMContentLoaded', () => {
+  initTabs();
+  initSetup();
+  initPlaybook();
+  initBattle();
+  initCallListener();
+  initModals();
+  loadState();
+});
+
+// ===== TABS =====
+function initTabs() {
+  $$('.tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      const target = tab.dataset.tab;
+      $$('.tab').forEach(t => t.classList.remove('active'));
+      $$('.tab-content').forEach(p => p.classList.remove('active'));
+      tab.classList.add('active');
+      $(`${target}Panel`).classList.add('active');
+    });
+  });
+}
+
+// ===== SETUP =====
+function initSetup() {
+  $('startSession').addEventListener('click', startSession);
+  $('goToSetup').addEventListener('click', () => {
+    $$('.tab').forEach(t => t.classList.remove('active'));
+    $$('.tab-content').forEach(p => p.classList.remove('active'));
+    $('tabSetup').classList.add('active');
+    $('setupPanel').classList.add('active');
+  });
+
+  // Dynamic coverage checklist based on insurance type
+  $('insuranceType').addEventListener('change', updateCoverageChecklist);
+  updateCoverageChecklist(); // populate initial
+}
+
+function startSession() {
+  const profile = {
+    company: $('companySelect').value,
+    currentPremium: parseFloat($('currentPremium').value) || 0,
+    increaseAmount: parseFloat($('increaseAmount').value) || 0,
+    targetRate: parseFloat($('targetRate').value) || 0,
+    competitor: $('competitorName').value || 'a competing carrier',
+    competitorName: $('competitorName').value || 'a competing carrier',
+    competitorRate: parseFloat($('competitorRate').value) || 0,
+    yearsAsCustomer: $('yearsCustomer').value || '5+',
+    yearsCustomer: $('yearsCustomer').value || '5+',
+    claimsCount: $('claimsCount').value || '0',
+    cleanYears: $('cleanYears').value || '5+',
+    state: $('stateSelect').value || 'Default',
+    insuranceType: $('insuranceType').value || 'auto',
+    requiredCoverage: getRequiredCoverage()
+  };
+
+  if (!profile.currentPremium) {
+    alert('Please enter your current monthly premium to start.');
+    return;
+  }
+
+  // Auto-calculate missing values
+  if (!profile.targetRate) {
+    profile.targetRate = Math.round(profile.currentPremium * 0.75);
+  }
+  if (!profile.competitorRate) {
+    profile.competitorRate = Math.round(profile.currentPremium * 0.8);
+  }
+
+  state.customerProfile = profile;
+  state.currentPhase = 'OPENING';
+  state.isActive = true;
+  state.conversationHistory = [];
+  state.offersReceived = [];
+  state.tacticsUsed = [];
+  state.startTime = Date.now();
+
+  // Initialize Gemini AI automatically (API key is on the server)
+  gemini.init(profile);
+  state.geminiActive = true;
+  $('aiStatus').innerHTML = '<span class="ai-status-dot online"></span><span class="ai-status-text">🧠 Gemini AI active — analyzing in real-time</span>';
+
+  updateUI();
+  saveState();
+
+  // Switch to Battle tab
+  $$('.tab').forEach(t => t.classList.remove('active'));
+  $$('.tab-content').forEach(p => p.classList.remove('active'));
+  $('tabBattle').classList.add('active');
+  $('battlePanel').classList.add('active');
+
+  // Show opening moves — AGGRESSIVE
+  showOpeningMoves();
+
+  // Also generate playbook
+  generatePlaybook();
+}
+
+// ===== COVERAGE OPTIONS PER TYPE =====
+const COVERAGE_OPTIONS = {
+  auto: [
+    { value: 'collision', label: 'Collision', checked: true },
+    { value: 'comprehensive', label: 'Comprehensive', checked: true },
+    { value: 'bodilyInjury', label: 'Bodily Injury Liability', checked: true },
+    { value: 'propertyDamage', label: 'Property Damage Liability', checked: true },
+    { value: 'uninsuredMotorist', label: 'Uninsured/Underinsured Motorist', checked: false },
+    { value: 'medicalPayments', label: 'Medical Payments / PIP', checked: false },
+    { value: 'rentalReimbursement', label: 'Rental Reimbursement', checked: false },
+    { value: 'roadsideAssistance', label: 'Roadside Assistance', checked: false },
+    { value: 'gapInsurance', label: 'Gap Insurance', checked: false }
+  ],
+  home: [
+    { value: 'dwelling', label: 'Dwelling Coverage', checked: true },
+    { value: 'personalProperty', label: 'Personal Property', checked: true },
+    { value: 'liability', label: 'Liability Protection', checked: true },
+    { value: 'additionalLiving', label: 'Additional Living Expenses', checked: true },
+    { value: 'otherStructures', label: 'Other Structures (garage, fence)', checked: false },
+    { value: 'waterBackup', label: 'Water/Sewer Backup', checked: false },
+    { value: 'scheduledProperty', label: 'Scheduled Personal Property (jewelry, art)', checked: false },
+    { value: 'identityTheft', label: 'Identity Theft Protection', checked: false }
+  ],
+  renters: [
+    { value: 'personalProperty', label: 'Personal Property', checked: true },
+    { value: 'liability', label: 'Liability Protection', checked: true },
+    { value: 'additionalLiving', label: 'Additional Living Expenses', checked: true },
+    { value: 'medicalPayments', label: 'Medical Payments to Others', checked: false },
+    { value: 'scheduledProperty', label: 'Scheduled Property (electronics, jewelry)', checked: false },
+    { value: 'identityTheft', label: 'Identity Theft Protection', checked: false },
+    { value: 'waterBackup', label: 'Water/Sewer Backup', checked: false }
+  ],
+  life: [
+    { value: 'deathBenefit', label: 'Death Benefit', checked: true },
+    { value: 'accidentalDeath', label: 'Accidental Death Rider', checked: false },
+    { value: 'waiverPremium', label: 'Waiver of Premium (disability)', checked: false },
+    { value: 'termConversion', label: 'Term Conversion Privilege', checked: false },
+    { value: 'criticalIllness', label: 'Critical Illness Rider', checked: false },
+    { value: 'childRider', label: 'Child Term Rider', checked: false },
+    { value: 'returnPremium', label: 'Return of Premium', checked: false }
+  ],
+  health: [
+    { value: 'hospitalization', label: 'Hospitalization', checked: true },
+    { value: 'prescriptionDrugs', label: 'Prescription Drug Coverage', checked: true },
+    { value: 'preventiveCare', label: 'Preventive Care', checked: true },
+    { value: 'mentalHealth', label: 'Mental Health / Behavioral', checked: true },
+    { value: 'maternity', label: 'Maternity / Newborn Care', checked: false },
+    { value: 'dental', label: 'Dental Coverage', checked: false },
+    { value: 'vision', label: 'Vision Coverage', checked: false },
+    { value: 'specialist', label: 'Specialist Access', checked: false },
+    { value: 'outOfNetwork', label: 'Out-of-Network Coverage', checked: false }
+  ],
+  umbrella: [
+    { value: 'excessLiability', label: 'Excess Liability', checked: true },
+    { value: 'personalInjury', label: 'Personal Injury (libel, slander)', checked: false },
+    { value: 'landlordProtection', label: 'Landlord Protection', checked: false },
+    { value: 'worldwideCoverage', label: 'Worldwide Coverage', checked: false }
+  ],
+  condo: [
+    { value: 'interiorDwelling', label: 'Interior Dwelling (walls-in)', checked: true },
+    { value: 'personalProperty', label: 'Personal Property', checked: true },
+    { value: 'liability', label: 'Liability Protection', checked: true },
+    { value: 'lossAssessment', label: 'Loss Assessment (HOA)', checked: true },
+    { value: 'additionalLiving', label: 'Additional Living Expenses', checked: false },
+    { value: 'waterBackup', label: 'Water/Sewer Backup', checked: false }
+  ],
+  motorcycle: [
+    { value: 'collision', label: 'Collision', checked: true },
+    { value: 'comprehensive', label: 'Comprehensive', checked: true },
+    { value: 'bodilyInjury', label: 'Bodily Injury Liability', checked: true },
+    { value: 'propertyDamage', label: 'Property Damage Liability', checked: true },
+    { value: 'uninsuredMotorist', label: 'Uninsured Motorist', checked: false },
+    { value: 'medicalPayments', label: 'Medical Payments', checked: false },
+    { value: 'customParts', label: 'Custom Parts & Equipment', checked: false },
+    { value: 'roadsideAssistance', label: 'Roadside Assistance', checked: false }
+  ],
+  boat: [
+    { value: 'hullDamage', label: 'Hull / Physical Damage', checked: true },
+    { value: 'liability', label: 'Watercraft Liability', checked: true },
+    { value: 'medicalPayments', label: 'Medical Payments', checked: false },
+    { value: 'uninsuredBoater', label: 'Uninsured Boater', checked: false },
+    { value: 'personalEffects', label: 'Personal Effects', checked: false },
+    { value: 'towing', label: 'On-Water Towing', checked: false },
+    { value: 'fuelSpill', label: 'Fuel Spill Liability', checked: false }
+  ],
+  business: [
+    { value: 'generalLiability', label: 'General Liability', checked: true },
+    { value: 'commercialProperty', label: 'Commercial Property', checked: true },
+    { value: 'businessInterruption', label: 'Business Interruption', checked: true },
+    { value: 'professionalLiability', label: 'Professional Liability / E&O', checked: false },
+    { value: 'workersComp', label: 'Workers Compensation', checked: false },
+    { value: 'commercialAuto', label: 'Commercial Auto', checked: false },
+    { value: 'cyberLiability', label: 'Cyber Liability', checked: false },
+    { value: 'employmentPractices', label: 'Employment Practices Liability', checked: false }
+  ]
+};
+
+function updateCoverageChecklist() {
+  const type = $('insuranceType').value || 'auto';
+  const options = COVERAGE_OPTIONS[type] || COVERAGE_OPTIONS.auto;
+  const container = $('coverageChecklist');
+  container.innerHTML = options.map(opt =>
+    `<label class="checkbox-item"><input type="checkbox" value="${opt.value}" ${opt.checked ? 'checked' : ''} /> ${opt.label}</label>`
+  ).join('');
+}
+
+function getRequiredCoverage() {
+  const coverage = {};
+  $$('#coverageChecklist input:checked').forEach(cb => {
+    coverage[cb.value] = true;
+  });
+  return coverage;
+}
+
+// ===== BATTLE =====
+function initBattle() {
+  $('processAgentMsg').addEventListener('click', processAgentMessage);
+  $('advancePhase').addEventListener('click', advancePhase);
+  $('getDiscounts').addEventListener('click', showDiscounts);
+  $('getRegulations').addEventListener('click', showRegulations);
+
+  // Enter key in agent input
+  $('agentMessageInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      processAgentMessage();
+    }
+  });
+
+  // Quick-type shortcut buttons
+  $$('.btn-quick').forEach(btn => {
+    btn.addEventListener('click', () => handleQuickType(btn.dataset.quick));
+  });
+}
+
+// ===== CALL LISTENER (LIVE TRANSCRIPTION) =====
+let recognition = null;
+let isListening = false;
+let transcriptChunks = [];  // { id, text, tag: 'untagged'|'agent'|'me', timestamp }
+let chunkIdCounter = 0;
+let interimElement = null;
+
+function initCallListener() {
+  $('toggleMic').addEventListener('click', toggleListening);
+  $('tagAgent').addEventListener('click', () => tagLastChunk('agent'));
+  $('tagMe').addEventListener('click', () => tagLastChunk('me'));
+  $('exportTranscript').addEventListener('click', exportTranscript);
+  $('clearTranscript').addEventListener('click', clearTranscript);
+}
+
+function toggleListening() {
+  if (isListening) {
+    stopListening();
+  } else {
+    startListening();
+  }
+}
+
+async function startListening() {
+  // Check browser support
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    alert('Speech recognition is not supported in this browser. Please use Chrome.');
+    return;
+  }
+
+  // First, request microphone permission via getUserMedia
+  // This triggers Chrome's permission dialog for extensions
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    // Stop the raw stream — we only needed it to get permission
+    stream.getTracks().forEach(t => t.stop());
+  } catch (err) {
+    console.warn('Microphone permission denied:', err);
+    alert('Microphone access is required for Call Listener.\n\nPlease click "Allow" when Chrome asks for microphone permission, then try again.');
+    return;
+  }
+
+  recognition = new SpeechRecognition();
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  recognition.lang = 'en-US';
+  recognition.maxAlternatives = 1;
+
+  recognition.onstart = () => {
+    isListening = true;
+    $('toggleMic').classList.add('recording');
+    $('micIcon').textContent = '🔴';
+    $('micLabel').textContent = 'Stop';
+    $('recordingIndicator').style.display = 'flex';
+    $('transcriptArea').style.display = 'block';
+    $('transcriptControls').style.display = 'flex';
+  };
+
+  recognition.onresult = (event) => {
+    onSpeechResult(event);
+  };
+
+  recognition.onerror = (event) => {
+    console.warn('Speech recognition error:', event.error);
+    if (event.error === 'no-speech') {
+      // Ignore, just keep listening
+      return;
+    }
+    if (event.error === 'not-allowed') {
+      alert('Microphone access denied. Please allow microphone access in Chrome settings and try again.');
+      stopListening();
+    }
+  };
+
+  recognition.onend = () => {
+    // Auto-restart if still supposed to be listening
+    if (isListening) {
+      try {
+        recognition.start();
+      } catch (e) {
+        // Already started, ignore
+      }
+    }
+  };
+
+  try {
+    recognition.start();
+  } catch (e) {
+    console.error('Failed to start recognition:', e);
+  }
+}
+
+function stopListening() {
+  isListening = false;
+  if (recognition) {
+    recognition.stop();
+    recognition = null;
+  }
+  $('toggleMic').classList.remove('recording');
+  $('micIcon').textContent = '🎙️';
+  $('micLabel').textContent = 'Start Listening';
+  $('recordingIndicator').style.display = 'none';
+
+  // Remove interim element if exists
+  if (interimElement) {
+    interimElement.remove();
+    interimElement = null;
+  }
+}
+
+function onSpeechResult(event) {
+  const scroll = $('transcriptScroll');
+  let finalText = '';
+  let interimText = '';
+
+  for (let i = event.resultIndex; i < event.results.length; i++) {
+    const transcript = event.results[i][0].transcript.trim();
+    if (event.results[i].isFinal) {
+      finalText += transcript + ' ';
+    } else {
+      interimText += transcript;
+    }
+  }
+
+  // Show interim (live typing preview)
+  if (interimText) {
+    if (!interimElement) {
+      interimElement = document.createElement('div');
+      interimElement.className = 'transcript-chunk interim';
+      scroll.appendChild(interimElement);
+    }
+    interimElement.textContent = interimText;
+    scroll.scrollTop = scroll.scrollHeight;
+  }
+
+  // Add final result as a chunk
+  if (finalText.trim()) {
+    // Remove interim element
+    if (interimElement) {
+      interimElement.remove();
+      interimElement = null;
+    }
+
+    const chunk = {
+      id: chunkIdCounter++,
+      text: finalText.trim(),
+      tag: 'untagged',
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    };
+    transcriptChunks.push(chunk);
+
+    // Create DOM element
+    const el = document.createElement('div');
+    el.className = 'transcript-chunk untagged';
+    el.id = `chunk-${chunk.id}`;
+    el.innerHTML = `<span class="transcript-tag">⏳ ${chunk.timestamp}</span>${chunk.text}`;
+    scroll.appendChild(el);
+    scroll.scrollTop = scroll.scrollHeight;
+
+    // Show tag buttons
+    $('tagButtons').style.display = 'flex';
+
+    // Update count
+    $('transcriptCount').textContent = `${transcriptChunks.length} segment${transcriptChunks.length !== 1 ? 's' : ''}`;
+  }
+}
+
+function tagLastChunk(tag) {
+  // Find last untagged chunk
+  let targetChunk = null;
+  for (let i = transcriptChunks.length - 1; i >= 0; i--) {
+    if (transcriptChunks[i].tag === 'untagged') {
+      targetChunk = transcriptChunks[i];
+      break;
+    }
+  }
+  if (!targetChunk) {
+    $('tagButtons').style.display = 'none';
+    return;
+  }
+
+  targetChunk.tag = tag;
+
+  // Update DOM
+  const el = $(`chunk-${targetChunk.id}`);
+  if (el) {
+    el.className = `transcript-chunk ${tag}`;
+    const tagLabel = tag === 'agent' ? '🏢 AGENT' : '🙋 ME';
+    el.innerHTML = `<span class="transcript-tag">${tagLabel} · ${targetChunk.timestamp}</span>${targetChunk.text}`;
+  }
+
+  // If tagged as agent, auto-feed to analysis
+  if (tag === 'agent') {
+    $('agentMessageInput').value = targetChunk.text;
+    processAgentMessage();
+
+    // Add auto-analyzed label
+    if (el) {
+      const label = document.createElement('span');
+      label.className = 'transcript-auto-label';
+      label.textContent = '⚡ auto-analyzed';
+      el.appendChild(label);
+    }
+  }
+
+  // Check if there are more untagged chunks
+  const hasUntagged = transcriptChunks.some(c => c.tag === 'untagged');
+  if (!hasUntagged) {
+    $('tagButtons').style.display = 'none';
+  }
+}
+
+function exportTranscript() {
+  if (transcriptChunks.length === 0) return;
+
+  const cp = state.customerProfile;
+  let text = '🦈 INSURESHARK — CALL TRANSCRIPT\n';
+  text += '='.repeat(40) + '\n';
+  text += `Date: ${new Date().toLocaleDateString()}\n`;
+  if (cp) {
+    text += `Company: ${cp.company} | Type: ${cp.insuranceType}\n`;
+    text += `Premium: $${cp.currentPremium}/mo | Target: $${cp.targetRate}/mo\n`;
+  }
+  text += '='.repeat(40) + '\n\n';
+
+  transcriptChunks.forEach(chunk => {
+    const speaker = chunk.tag === 'agent' ? '[AGENT]' : chunk.tag === 'me' ? '[ME]' : '[???]';
+    text += `${chunk.timestamp} ${speaker}\n${chunk.text}\n\n`;
+  });
+
+  // Download as file
+  const blob = new Blob([text], { type: 'text/plain' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `insureshark-transcript-${new Date().toISOString().slice(0,10)}.txt`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function clearTranscript() {
+  transcriptChunks = [];
+  chunkIdCounter = 0;
+  $('transcriptScroll').innerHTML = '';
+  $('tagButtons').style.display = 'none';
+  $('transcriptCount').textContent = '0 segments';
+}
+
+function handleQuickType(type) {
+  const cp = state.customerProfile;
+  if (!cp) return;
+  const input = $('agentMessageInput');
+  const messages = {
+    'offered': 'The agent offered me a $____ discount on my premium.',
+    'no': 'The agent said they cannot lower my rate any further and this is the best they can do.',
+    'best': 'The agent said "this is our best available rate" and there are no other discounts to apply.',
+    'hold': 'The agent put me on hold to check with their supervisor about additional discounts.',
+    'transfer': 'The agent transferred me to the retention or loyalty department.',
+    'coverage': 'The agent suggested reducing my coverage or increasing my deductible to lower my premium.'
+  };
+  input.value = messages[type] || '';
+  if (type === 'offered') {
+    input.focus();
+    // Select the ____ placeholder for easy replacement
+    const start = input.value.indexOf('____');
+    if (start > -1) input.setSelectionRange(start, start + 4);
+  } else {
+    processAgentMessage();
+  }
+}
+
+// ===== PLAYBOOK =====
+function initPlaybook() {
+  $('goToSetupFromPlaybook').addEventListener('click', () => {
+    $$('.tab').forEach(t => t.classList.remove('active'));
+    $$('.tab-content').forEach(p => p.classList.remove('active'));
+    $('tabSetup').classList.add('active');
+    $('setupPanel').classList.add('active');
+  });
+
+  $('printPlaybook').addEventListener('click', () => window.print());
+  $('copyPlaybook').addEventListener('click', copyEntirePlaybook);
+
+  // Copy buttons inside playbook script blocks
+  document.addEventListener('click', e => {
+    if (e.target.classList.contains('playbook-script-copy')) {
+      const block = e.target.closest('.playbook-script-block');
+      const text = block.querySelector('.playbook-script-text').textContent;
+      navigator.clipboard.writeText(text);
+      e.target.textContent = '✓ Copied';
+      setTimeout(() => e.target.textContent = 'Copy', 1500);
+    }
+  });
+}
+
+function generatePlaybook() {
+  if (!state.customerProfile) return;
+  const cp = state.customerProfile;
+  const vars = getTemplateVars();
+  const type = cp.insuranceType || 'auto';
+  const typeLabel = getInsuranceTypeLabel(type);
+
+  // Show playbook active view
+  $('playbookInactive').style.display = 'none';
+  $('playbookActive').style.display = 'block';
+
+  // 1. Profile Summary
+  $('pbProfileSummary').innerHTML = `
+    <div class="playbook-profile-grid">
+      <div class="playbook-profile-item">
+        <div class="playbook-profile-label">Current Premium</div>
+        <div class="playbook-profile-value highlight">$${cp.currentPremium}/mo</div>
+      </div>
+      <div class="playbook-profile-item">
+        <div class="playbook-profile-label">Your Target</div>
+        <div class="playbook-profile-value target">$${cp.targetRate}/mo</div>
+      </div>
+      <div class="playbook-profile-item">
+        <div class="playbook-profile-label">Competitor Quote</div>
+        <div class="playbook-profile-value">${cp.competitor}: $${cp.competitorRate}/mo</div>
+      </div>
+      <div class="playbook-profile-item">
+        <div class="playbook-profile-label">Your Leverage</div>
+        <div class="playbook-profile-value">${cp.yearsAsCustomer}yr · ${cp.claimsCount} claims</div>
+      </div>
+    </div>
+  `;
+
+  // 2. Opening Scripts
+  $('pbOpeningScript').innerHTML = makeScriptBlock('🟢 Polite but Firm',
+    `Hi, I'm calling about my ${typeLabel} policy. I've been a customer for ${vars.years} years with ${vars.claims} claims, and I was surprised to see my premium jump to $${vars.currentPremium}/month. I'd like to discuss getting a rate that reflects my loyalty and clean record. I'm looking at something closer to $${vars.targetRate}/month.`
+  ) + makeScriptBlock('🟡 Assertive',
+    `Hi, I need to talk about my ${typeLabel} premium immediately. It's gone up to $${vars.currentPremium}/month and frankly, I'm not happy. I've already gotten quotes — ${vars.competitor} offered me $${vars.competitorRate}/month for the SAME coverage. I'm giving you one chance to match or beat it.`
+  ) + makeScriptBlock('🔴 Nuclear',
+    `Hi, I'm calling to cancel my ${typeLabel} policy. My rate of $${vars.currentPremium}/month is unacceptable after ${vars.years} years of loyalty and zero claims. I have a quote from ${vars.competitor} for $${vars.competitorRate}/month right here. Transfer me to retention or give me a reason to stay in the next 60 seconds.`
+  );
+
+  // 3. Weak Offer Counters
+  $('pbWeakOffer').innerHTML = makeScriptBlock('If they offer less than 10%',
+    `That's not even close. A small discount is insulting for a ${vars.years}-year customer with ${vars.claims} claims. I'm looking at $${vars.targetRate}/month — that's where my competitors are. You need to come down significantly or I'm switching today. Go talk to your manager if you need to.`
+  ) + makeScriptBlock('If they offer 10-20%',
+    `We're moving in the right direction, but I still have a quote for $${vars.competitorRate}/month from ${vars.competitor}. I need you to close the gap completely or I have no reason to stay. What other discounts can you apply?`
+  ) + makeScriptBlock('If they offer 20-30%',
+    `Getting closer. Before I consider this, stack every remaining discount — autopay, paperless, loyalty, multi-policy, everything. What does the rate look like with ALL of those applied? And I need this locked in for the full term, in writing.`
+  );
+
+  // 4. Objection Destroyers
+  $('pbObjections').innerHTML = makeScriptBlock('"That\'s our best rate"',
+    `No offense, but that's the oldest line in insurance. "Best rate" is never true. I know for a FACT that retention departments, supervisor overrides, and loyalty programs exist. ${vars.competitor} is quoting me $${vars.competitorRate}. Either you match it, get someone who can, or process my cancellation. Those are my three options.`
+  ) + makeScriptBlock('"Market conditions / rates went up for everyone"',
+    `"Market conditions" is not an answer. I want SPECIFIC factors on MY account that justify this increase. My record hasn't changed. My claims count is zero. My credit is good. Give me the actual actuarial reason, or admit this is a blanket increase that doesn't reflect MY risk — because if it is, that's exactly what state regulators want to hear about.`
+  ) + makeScriptBlock('"I can\'t go any lower at my level"',
+    `I hear that a lot. Let me be direct: competing carriers are offering me $${vars.competitorRate}/month. If you can't do better, transfer me to your retention department RIGHT NOW. They have different pricing tools and I know it.`
+  );
+
+  // 5. Escalation
+  $('pbEscalation').innerHTML = makeScriptBlock('Request Supervisor',
+    `I appreciate your help, but we've hit a wall. I need to speak with a supervisor or retention specialist who has authority to adjust my rate. I've been a loyal customer for ${vars.years} years and I'm about to leave over this. Please transfer me now.`
+  ) + makeScriptBlock('Invoke Regulatory Rights',
+    `I'd like to understand the specific rating factors that led to this increase. As a policyholder in ${cp.state || 'my state'}, I'm entitled to an explanation. If this rate isn't justified by my individual risk profile, I'll be filing a complaint with the state insurance commissioner's office.`
+  );
+
+  // 6. Nuclear
+  $('pbNuclear').innerHTML = makeScriptBlock('💀 The Cancellation Card',
+    `Let me make this very clear. I am canceling this policy TODAY if you can't match $${vars.competitorRate}/month. I have ${vars.competitor}'s quote pulled up right now and I'm ready to sign. You have 60 seconds to either get me to retention, get a supervisor override, or I'm done. ${vars.years} years of loyalty, zero claims — and THIS is how you treat me? Process the cancellation.`
+  );
+
+  // 7. Accept & Lock
+  $('pbAccept').innerHTML = makeScriptBlock('✅ Lock It Down (say this BEFORE hanging up)',
+    `Before I confirm: EVERY coverage limit, deductible, and rider stays EXACTLY the same — no changes, no reductions, nothing removed. I want a written confirmation email with the new rate effective immediately, a confirmation number, and I want this rate guaranteed for the full policy term. Can you confirm all of that right now?`
+  );
+
+  // 8. Discounts
+  const discounts = INSURANCE_DISCOUNTS[type] || INSURANCE_DISCOUNTS.auto;
+  $('pbDiscounts').innerHTML = discounts.map(d =>
+    `<div class="playbook-discount-item">
+      <span class="playbook-discount-name">☐ ${d.name}</span>
+      <span class="playbook-discount-savings">${d.avgSavings}</span>
+    </div>`
+  ).join('');
+}
+
+function makeScriptBlock(label, text) {
+  return `
+    <div class="playbook-script-block">
+      <button class="playbook-script-copy">Copy</button>
+      <div class="playbook-script-label">${label}</div>
+      <div class="playbook-script-text">${text}</div>
+    </div>
+  `;
+}
+
+function copyEntirePlaybook() {
+  const sections = $$('#playbookContent .playbook-script-text');
+  let fullText = '🦈 INSURESHARK CALL PLAYBOOK\n';
+  fullText += '='.repeat(40) + '\n\n';
+
+  // Profile
+  const cp = state.customerProfile;
+  if (cp) {
+    fullText += `CURRENT: $${cp.currentPremium}/mo | TARGET: $${cp.targetRate}/mo | COMPETITOR: ${cp.competitor} @ $${cp.competitorRate}/mo\n`;
+    fullText += `LEVERAGE: ${cp.yearsAsCustomer}yr customer, ${cp.claimsCount} claims\n\n`;
+  }
+
+  // All scripts
+  const sectionTitles = ['OPENING SCRIPTS', 'WEAK OFFER COUNTERS', 'OBJECTION DESTROYERS', 'ESCALATION', 'NUCLEAR OPTION', 'ACCEPTANCE'];
+  let titleIdx = 0;
+  const allBlocks = $$('#playbookContent .playbook-script-block');
+  const sectionBodies = $$('#playbookContent .playbook-section-body');
+
+  sectionBodies.forEach((body, i) => {
+    if (i === 0) return; // skip profile
+    if (i <= sectionTitles.length) {
+      fullText += `--- ${sectionTitles[i-1]} ---\n`;
+    }
+    body.querySelectorAll('.playbook-script-block').forEach(block => {
+      const label = block.querySelector('.playbook-script-label')?.textContent || '';
+      const text = block.querySelector('.playbook-script-text')?.textContent || '';
+      fullText += `[${label}]\n${text}\n\n`;
+    });
+    // Discounts
+    body.querySelectorAll('.playbook-discount-item').forEach(item => {
+      fullText += `☐ ${item.querySelector('.playbook-discount-name')?.textContent?.replace('☐ ', '')} (${item.querySelector('.playbook-discount-savings')?.textContent})\n`;
+    });
+  });
+
+  navigator.clipboard.writeText(fullText);
+  const btn = $('copyPlaybook');
+  btn.textContent = '✓ Copied!';
+  setTimeout(() => btn.textContent = '📋 Copy All', 2000);
+}
+
+function showOpeningMoves() {
+  const vars = getTemplateVars();
+  const type = state.customerProfile?.insuranceType || 'auto';
+  const typeLabel = getInsuranceTypeLabel(type);
+
+  const openingMoves = [
+    {
+      text: fillTemplate(`Hi, I'm contacting you about my ${typeLabel} policy renewal. I've been a customer for {years} years with {claims} claims, and I was SHOCKED to see my premium jump to $\{currentPremium}/month. That's unacceptable for someone with my track record. I need this resolved today — I want a rate that reflects my loyalty and clean history, not a generic price hike.`, vars),
+      intensity: 5, tactic: 'loyalty_play', label: '🤝 Open with Loyalty'
+    },
+    {
+      text: fillTemplate(`Hi, I need to talk about my ${typeLabel} premium immediately. It's gone up to $\{currentPremium}/month and frankly, I'm insulted. I've already gotten quotes — {competitor} offered me $\{competitorRate}/month for the SAME coverage. I'm giving you one chance to match or beat it before I switch today.`, vars),
+      intensity: 8, tactic: 'competitor_card', label: '🃏 Open with Competitors'
+    },
+    {
+      text: fillTemplate(`Hi, I'm calling to cancel my ${typeLabel} policy. My rate of $\{currentPremium}/month is a ripoff after {years} years of loyalty and zero claims. I have a quote from {competitor} for $\{competitorRate}/month sitting right here. Transfer me to retention or give me a reason to stay in the next 60 seconds.`, vars),
+      intensity: 10, tactic: 'cancellation_bluff', label: '💀 Open NUCLEAR'
+    }
+  ];
+
+  renderResponses(openingMoves);
+  updateSharkTip();
+}
+
+function getInsuranceTypeLabel(type) {
+  const labels = {
+    auto: 'auto insurance', home: 'homeowners insurance', renters: 'renters insurance',
+    life: 'life insurance', health: 'health insurance', umbrella: 'umbrella insurance',
+    condo: 'condo insurance', motorcycle: 'motorcycle insurance', boat: 'boat insurance',
+    business: 'business insurance'
+  };
+  return labels[type] || 'insurance';
+}
+
+async function processAgentMessage() {
+  const message = $('agentMessageInput').value.trim();
+  if (!message) return;
+
+  // Record in history
+  state.conversationHistory.push({ role: 'agent', message, timestamp: Date.now(), phase: state.currentPhase });
+
+  // If Gemini AI is active, use real intelligence
+  if (state.geminiActive && gemini.isReady) {
+    await processWithGemini(message);
+  } else {
+    // Fallback: old template-based analysis
+    const analysis = analyzeMessage(message);
+    showAnalysis(analysis);
+    const responses = generateResponses(analysis);
+    renderResponses(responses);
+
+    if (analysis.containsOffer) {
+      state.offersReceived.push({ amount: analysis.offerAmount, message, timestamp: Date.now(), phase: state.currentPhase });
+      const evaluation = evaluateDeal(analysis.offerAmount);
+      showDealEval(evaluation);
+      updateScoreboard();
+    }
+
+    updateSharkTip(analysis);
+
+    if (analysis.shouldAdvance) {
+      $('advancePhase').style.animation = 'glow 1s infinite';
+    }
+  }
+
+  // Clear input
+  $('agentMessageInput').value = '';
+  saveState();
+}
+
+async function processWithGemini(message) {
+  // Show loading state
+  const list = $('responsesList');
+  list.innerHTML = '<div class="ai-loading"><div class="ai-loading-dots"><span></span><span></span><span></span></div><span class="ai-loading-text">🧠 Gemini is analyzing the agent\'s tactic...</span></div>';
+
+  // Show AI badge in analysis
+  const analysisBadges = $('analysisBadges');
+  analysisBadges.innerHTML = '<span class="analysis-badge ai-badge">🧠 AI Analysis</span>';
+  $('analysisResults').style.display = 'block';
+
+  try {
+    const phaseName = PHASES[state.currentPhase]?.name || state.currentPhase;
+    const result = await gemini.analyze(message, phaseName);
+
+    // Show agent tactic analysis
+    analysisBadges.innerHTML = `
+      <span class="analysis-badge ai-badge">🧠 AI Powered</span>
+      <span class="analysis-badge negative">🎯 ${result.agentTactic}</span>
+      <span class="analysis-badge ${result.threatLevel > 6 ? 'negative' : result.threatLevel > 3 ? 'neutral' : 'positive'}">Threat: ${result.threatLevel}/10</span>
+    `;
+
+    // Show insider tip
+    if (result.insiderTip || result.agentTacticExplain) {
+      $('sharkTip').querySelector('.shark-tip-text').textContent = result.insiderTip || result.agentTacticExplain;
+    }
+
+    // Render AI-generated responses
+    const responses = result.responses.map((r, i) => ({
+      label: `${getIntensityIcon(r.intensity)} ${r.name}`,
+      text: r.script,
+      intensity: r.effectiveness,
+      tactic: r.intensity
+    }));
+    renderResponses(responses);
+
+    // Show discounts to ask
+    if (result.discountsToAsk && result.discountsToAsk.length > 0) {
+      const discountHtml = result.discountsToAsk.map(d => `<span class="analysis-badge positive">🎁 ${d}</span>`).join('');
+      analysisBadges.innerHTML += discountHtml;
+    }
+
+    // Show next move advice
+    if (result.nextMove) {
+      const nextMoveEl = document.createElement('div');
+      nextMoveEl.className = 'ai-next-move';
+      nextMoveEl.innerHTML = `<span class="ai-next-move-label">🎯 Next Move:</span> ${result.nextMove}`;
+      list.appendChild(nextMoveEl);
+    }
+
+    // Also run offer detection from the old engine
+    const analysis = analyzeMessage(message);
+    if (analysis.containsOffer) {
+      state.offersReceived.push({ amount: analysis.offerAmount, message, timestamp: Date.now(), phase: state.currentPhase });
+      const evaluation = evaluateDeal(analysis.offerAmount);
+      showDealEval(evaluation);
+      updateScoreboard();
+    }
+
+  } catch (err) {
+    console.error('Gemini analysis failed:', err);
+    // Show error and fall back to template engine
+    analysisBadges.innerHTML = `<span class="analysis-badge negative">⚠️ AI Error: ${err.message}</span>`;
+
+    // Fallback to template analysis
+    const analysis = analyzeMessage(message);
+    const responses = generateResponses(analysis);
+    renderResponses(responses);
+    updateSharkTip(analysis);
+  }
+}
+
+function getIntensityIcon(intensity) {
+  switch (intensity) {
+    case 'polite': return '🟢';
+    case 'firm': return '🟡';
+    case 'aggressive': return '🔴';
+    default: return '🟡';
+  }
+}
+
+function analyzeMessage(message) {
+  const lower = message.toLowerCase();
+  const analysis = {
+    containsOffer: false,
+    offerAmount: null,
+    isObjection: false,
+    objectionType: null,
+    isPositive: false,
+    isDeflection: false,
+    shouldAdvance: false,
+    keywords: []
+  };
+
+  // Detect dollar amounts — smart parsing to distinguish discount vs rate
+  const match = message.match(/\$\s*(\d+(?:,\d{3})*(?:\.\d{2})?)/);
+  if (match) {
+    const rawAmount = parseFloat(match[1].replace(/,/g, ''));
+    const cp = state.customerProfile;
+    
+    // Check if this is a "discount off" rather than a final rate
+    // Look for context words near the dollar amount
+    const discountPatterns = /(?:discount|off|save|saving|reduce|reduction|credit|lower by|knock off|take off|cut|decrease by)\b/i;
+    const ratePatterns = /(?:new (?:rate|premium|price)|(?:rate|premium|price) (?:of|would be|will be|is)|per month|\/month|\/mo|monthly)/i;
+    
+    const isDiscountContext = discountPatterns.test(lower);
+    const isRateContext = ratePatterns.test(lower);
+    
+    if (isDiscountContext && !isRateContext && cp && rawAmount < cp.currentPremium * 0.5) {
+      // This looks like a discount amount — convert to new rate
+      analysis.containsOffer = true;
+      analysis.offerAmount = cp.currentPremium - rawAmount;
+      analysis.isDiscountOff = true;
+      analysis.discountAmount = rawAmount;
+      analysis.keywords.push(`$${rawAmount} discount detected → new rate $${analysis.offerAmount}`);
+    } else if (rawAmount > 0) {
+      // Treat as a direct rate offer
+      // But sanity check: if way too low (under $20), probably not a rate
+      if (rawAmount < 20 && cp && cp.currentPremium > 50) {
+        // Likely a discount amount even without context words
+        analysis.containsOffer = true;
+        analysis.offerAmount = cp.currentPremium - rawAmount;
+        analysis.isDiscountOff = true;
+        analysis.discountAmount = rawAmount;
+        analysis.keywords.push(`$${rawAmount} interpreted as discount → new rate $${analysis.offerAmount}`);
+      } else {
+        analysis.containsOffer = true;
+        analysis.offerAmount = rawAmount;
+      }
+    }
+  }
+
+  // Detect percentage
+  const pctMatch = message.match(/(\d+(?:\.\d+)?)\s*%/);
+  if (pctMatch) analysis.keywords.push(`${pctMatch[1]}% mentioned`);
+
+  // Detect objection patterns
+  if (/(?:can'?t|cannot|unable|unfortunately|not able|not possible)/i.test(message)) {
+    analysis.isObjection = true; analysis.objectionType = 'cant_do'; analysis.keywords.push('limitation');
+  }
+  if (/(?:already|best|lowest|can'?t go lower|rock bottom)/i.test(message)) {
+    analysis.isObjection = true; analysis.objectionType = 'already_best'; analysis.keywords.push('best rate claim');
+  }
+  if (/(?:coverage|protection|risk|expose|vulnerable)/i.test(message)) {
+    analysis.objectionType = 'coverage_warning'; analysis.keywords.push('coverage concern');
+  }
+  if (/(?:market|industry|across the board|everyone|standard)/i.test(message)) {
+    analysis.isDeflection = true; analysis.keywords.push('deflection');
+  }
+  if (/(?:i can offer|we can do|discount|reduce|lower|savings?|special|exception)/i.test(message)) {
+    analysis.isPositive = true; analysis.keywords.push('positive signal');
+  }
+  if (/(?:transfer|supervisor|manager|specialist|retention)/i.test(message)) {
+    analysis.keywords.push('escalation opportunity');
+  }
+
+  // Phase advancement triggers
+  const agentMsgsInPhase = state.conversationHistory.filter(m => m.role === 'agent' && m.phase === state.currentPhase).length;
+  if (state.currentPhase === 'OPENING' && agentMsgsInPhase >= 2) analysis.shouldAdvance = true;
+  if (state.currentPhase === 'INFORMATION' && (analysis.isDeflection || agentMsgsInPhase >= 3)) analysis.shouldAdvance = true;
+
+  return analysis;
+}
+
+function generateResponses(analysis) {
+  const responses = [];
+  const vars = getTemplateVars();
+  const availableTactics = getTacticsForPhase(state.currentPhase).filter(t => !state.tacticsUsed.includes(t.id));
+
+  // Counter offer responses — MORE AGGRESSIVE
+  if (analysis.containsOffer) {
+    const cp = state.customerProfile;
+    const offeredRate = analysis.offerAmount;
+    const savingsPct = ((cp.currentPremium - offeredRate) / cp.currentPremium * 100);
+
+    if (savingsPct < 10) {
+      responses.push({
+        text: `That's not even close. A ${savingsPct.toFixed(0)}% reduction is insulting for a ${vars.years}-year customer with ${vars.claims} claims. I'm looking at $${vars.targetRate}/month — that's where my competitors are. You need to come down at LEAST another $${Math.round(offeredRate - vars.targetRate)} or I'm switching today. Go talk to your manager if you need to.`,
+        intensity: 10, tactic: 'counter_offer', label: '💀 Reject Hard'
+      });
+    } else if (savingsPct < 20) {
+      responses.push({
+        text: `We're moving in the right direction, but I still have a quote for $${vars.competitorRate}/month from ${vars.competitor}. You're still $${Math.round(offeredRate - vars.competitorRate)} above them. I need you to close that gap completely or I have no reason to stay. What else can you apply?`,
+        intensity: 8, tactic: 'squeeze', label: '🔥 Push Harder'
+      });
+    } else if (savingsPct < 30) {
+      responses.push({
+        text: `Getting closer. Before I consider this, stack every remaining discount — autopay, paperless, loyalty, multi-policy, defensive driving — everything. What does the rate look like with ALL of those applied? And I need this locked in for the full term, in writing.`,
+        intensity: 6, tactic: 'squeeze_more', label: '🤏 Squeeze Every Dollar'
+      });
+    } else {
+      responses.push({
+        text: `That works. Before I confirm: EVERY coverage limit, deductible, and rider stays EXACTLY the same — no changes, no reductions, nothing removed. I want a written confirmation email with the new rate effective immediately, and I want this rate guaranteed for the full policy term. Confirm all of that.`,
+        intensity: 2, tactic: 'accept', label: '✅ Accept & Lock In'
+      });
+    }
+  }
+
+  // Counter objection responses — RUTHLESS
+  if (analysis.isObjection) {
+    const counters = {
+      'cant_do': { text: `I hear that a lot. Let me be direct: I've been a loyal customer for ${vars.years} years, I have zero claims, and competing carriers are offering me $${vars.competitorRate}/month. If you can't do better, transfer me to your retention department RIGHT NOW. They have different pricing tools and I know it.`, intensity: 9, tactic: 'escalation_request', label: '⬆️ Force Escalation' },
+      'already_best': { text: `No offense, but that's the oldest line in insurance. "Best rate" is never true. I know for a FACT that retention departments, supervisor overrides, and loyalty programs exist. ${vars.competitor} is quoting me $${vars.competitorRate}. Either you match it, get someone who can, or process my cancellation. Those are the three options.`, intensity: 10, tactic: 'competitor_pressure', label: '💀 Call Their Bluff' },
+      'coverage_warning': { text: `Stop. I did NOT ask to reduce coverage — don't try to redirect this. I want the SAME coverage at a FAIR price. My risk profile is the same. My record is clean. The only thing that changed is how much you're charging me. Fix the price, not my coverage.`, intensity: 8, tactic: 'redirect', label: '🔄 Shut Down Redirect' }
+    };
+    if (counters[analysis.objectionType]) responses.push(counters[analysis.objectionType]);
+  }
+
+  // Deflection counter — AGGRESSIVE
+  if (analysis.isDeflection) {
+    responses.push({
+      text: `"Market conditions" is not an answer. I want SPECIFIC factors on MY account that justify this increase. My driving record hasn't changed. My claims count is zero. My credit is good. Give me the actual actuarial reason, or admit this is a blanket increase that doesn't reflect my individual risk — because if it is, that's exactly what state regulators want to hear about.`,
+      intensity: 9, tactic: 'demand_specifics', label: '🔍 Destroy the Deflection'
+    });
+  }
+
+  // Phase-appropriate tactics
+  for (const tactic of availableTactics.slice(0, 3)) {
+    const templateType = analysis.isObjection ? 'followUp' : 'opening';
+    const templates = tactic.templates[templateType];
+    if (templates && templates.length > 0) {
+      const template = templates[Math.floor(Math.random() * templates.length)];
+      responses.push({
+        text: fillTemplate(template, vars),
+        intensity: tactic.intensity,
+        tactic: tactic.id,
+        label: `${tactic.icon} ${tactic.name}`
+      });
+    }
+  }
+
+  // Sort by intensity and limit
+  responses.sort((a, b) => b.intensity - a.intensity);
+  return responses.slice(0, 3);
+}
+
+function evaluateDeal(offeredRate) {
+  const cp = state.customerProfile;
+  const currentPremium = cp.currentPremium;
+  const targetRate = cp.targetRate;
+  const monthlySavings = currentPremium - offeredRate;
+  const annualSavings = monthlySavings * 12;
+  const savingsPercent = (monthlySavings / currentPremium) * 100;
+  const targetMet = offeredRate <= targetRate;
+
+  let score = 0;
+  const details = [];
+
+  // Savings scoring (0-40)
+  if (savingsPercent >= 30) { score += 40; details.push({ icon: '🏆', text: `${savingsPercent.toFixed(1)}% savings — exceptional` }); }
+  else if (savingsPercent >= 20) { score += 32; details.push({ icon: '🔥', text: `${savingsPercent.toFixed(1)}% savings — great` }); }
+  else if (savingsPercent >= 15) { score += 25; details.push({ icon: '👍', text: `${savingsPercent.toFixed(1)}% savings — good` }); }
+  else if (savingsPercent >= 10) { score += 18; details.push({ icon: '😐', text: `${savingsPercent.toFixed(1)}% savings — moderate` }); }
+  else if (savingsPercent >= 5) { score += 10; details.push({ icon: '👎', text: `${savingsPercent.toFixed(1)}% savings — weak` }); }
+  else { score += 0; details.push({ icon: '🚫', text: `${savingsPercent.toFixed(1)}% — barely a discount` }); }
+
+  // Target scoring (0-30)
+  if (targetMet) { score += 30; details.push({ icon: '🎯', text: `Meets your target of $${targetRate}/mo!` }); }
+  else { const diff = offeredRate - targetRate; score += Math.max(0, 15 - diff); details.push({ icon: '🔸', text: `$${diff.toFixed(0)} above your target` }); }
+
+  // Competitor scoring (0-20)
+  if (cp.competitorRate) {
+    if (offeredRate <= cp.competitorRate) { score += 20; details.push({ icon: '💪', text: `Beats competitor rate!` }); }
+    else { const gap = offeredRate - cp.competitorRate; score += Math.max(0, 12 - gap); details.push({ icon: '📉', text: `$${gap.toFixed(0)} more than competitor` }); }
+  } else { score += 10; }
+
+  // Trend bonus (0-10)
+  if (state.offersReceived.length > 0) {
+    const lastOffer = state.offersReceived[state.offersReceived.length - 1].amount;
+    if (offeredRate < lastOffer) { score += 10; details.push({ icon: '📊', text: `Dropped $${(lastOffer - offeredRate).toFixed(0)} from last offer!` }); }
+  } else { score += 5; }
+
+  let verdict, color, icon, action;
+  if (score >= 80) { verdict = 'ACCEPT'; color = '#00E676'; icon = '🟢'; action = 'Strong deal! Lock it in — but verify coverage first.'; }
+  else if (score >= 60) { verdict = 'CONSIDER'; color = '#FFD93D'; icon = '🟡'; action = 'Decent. Try one more push before accepting.'; }
+  else if (score >= 35) { verdict = 'PUSH'; color = '#FF6B35'; icon = '🟠'; action = 'Not good enough. Escalate or use competitor card.'; }
+  else { verdict = 'REJECT'; color = '#FF1744'; icon = '🔴'; action = 'Insulting. Escalate immediately.'; }
+
+  return { score, verdict, color, icon, action, details, monthlySavings, annualSavings, savingsPercent, offeredRate };
+}
+
+// ===== RENDERING =====
+function renderResponses(responses) {
+  const list = $('responsesList');
+  list.innerHTML = '';
+
+  responses.forEach((resp, i) => {
+    const card = document.createElement('div');
+    card.className = 'response-card';
+    card.style.animationDelay = `${i * 0.1}s`;
+
+    const intensityBars = Array(10).fill(0).map((_, j) =>
+      `<div class="intensity-bar ${j < resp.intensity ? 'filled' : ''}"></div>`
+    ).join('');
+
+    card.innerHTML = `
+      <div class="response-header">
+        <span class="response-label">${resp.label}</span>
+        <div class="response-intensity">${intensityBars}</div>
+      </div>
+      <div class="response-text">${resp.text}</div>
+      <div class="response-actions">
+        <button class="btn-copy" data-text="${encodeURIComponent(resp.text)}">📋 Copy</button>
+        <button class="btn-use" data-tactic="${resp.tactic}" data-text="${encodeURIComponent(resp.text)}">✅ I Used This</button>
+      </div>
+    `;
+
+    list.appendChild(card);
+  });
+
+  // Attach copy handlers
+  list.querySelectorAll('.btn-copy').forEach(btn => {
+    btn.addEventListener('click', async (e) => {
+      const text = decodeURIComponent(e.target.dataset.text);
+      try {
+        await navigator.clipboard.writeText(text);
+        e.target.textContent = '✅ Copied!';
+        e.target.classList.add('copied');
+        setTimeout(() => { e.target.textContent = '📋 Copy'; e.target.classList.remove('copied'); }, 2000);
+      } catch {
+        // Fallback
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        e.target.textContent = '✅ Copied!';
+        setTimeout(() => { e.target.textContent = '📋 Copy'; }, 2000);
+      }
+    });
+  });
+
+  // Attach "I Used This" handlers
+  list.querySelectorAll('.btn-use').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      const tactic = e.target.dataset.tactic;
+      const text = decodeURIComponent(e.target.dataset.text);
+      state.tacticsUsed.push(tactic);
+      state.conversationHistory.push({ role: 'customer', message: text, timestamp: Date.now(), phase: state.currentPhase, tactic });
+      e.target.textContent = '✅ Recorded';
+      e.target.disabled = true;
+      saveState();
+    });
+  });
+
+  $('responsesSection').style.display = 'block';
+}
+
+function showAnalysis(analysis) {
+  const container = $('analysisBadges');
+  container.innerHTML = '';
+
+  analysis.keywords.forEach(kw => {
+    const badge = document.createElement('span');
+    badge.className = `analysis-badge ${analysis.isPositive ? 'positive' : analysis.isObjection ? 'negative' : 'neutral'}`;
+    badge.textContent = kw;
+    container.appendChild(badge);
+  });
+
+  $('analysisResults').style.display = analysis.keywords.length > 0 ? 'block' : 'none';
+}
+
+function showDealEval(evaluation) {
+  const container = $('dealScore');
+  container.innerHTML = `
+    <div class="deal-score-circle" style="border-color: ${evaluation.color}; color: ${evaluation.color};">
+      ${evaluation.score}
+    </div>
+    <div class="deal-verdict" style="color: ${evaluation.color}">${evaluation.icon} ${evaluation.verdict}</div>
+    <div class="deal-action">${evaluation.action}</div>
+    <div class="deal-details">
+      ${evaluation.details.map(d => `<div class="deal-detail-item"><span>${d.icon}</span> <span>${d.text}</span></div>`).join('')}
+      <div class="deal-detail-item"><span>💰</span> <span>You'd save $${evaluation.monthlySavings.toFixed(2)}/mo ($${evaluation.annualSavings.toFixed(2)}/yr)</span></div>
+    </div>
+  `;
+  $('offerEval').style.display = 'block';
+}
+
+function updateSharkTip(analysis = null) {
+  const tips = PHASES[state.currentPhase]?.tips || [];
+  let tip;
+
+  if (analysis?.isDeflection) {
+    tip = "They're deflecting! Don't let vague answers slide. Press for specifics about YOUR account.";
+  } else if (analysis?.objectionType === 'already_best') {
+    tip = '"Best rate" is almost never true. Retention teams and supervisors have access to deeper discounts.';
+  } else {
+    tip = tips[Math.floor(Math.random() * tips.length)] || 'Stay aggressive. Every dollar counts.';
+  }
+
+  $('sharkTip').querySelector('.shark-tip-text').textContent = tip;
+}
+
+function updateUI() {
+  // Session status
+  const statusDot = $('sessionStatus').querySelector('.status-dot');
+  const statusText = $('sessionStatus').querySelector('.status-text');
+  statusDot.className = `status-dot ${state.isActive ? 'active' : 'inactive'}`;
+  statusText.textContent = state.isActive ? `Negotiating` : 'Inactive';
+
+  // Phase bar
+  const phaseIndex = PHASE_ORDER.indexOf(state.currentPhase);
+  $$('.phase-step').forEach((step, i) => {
+    step.classList.remove('active', 'completed');
+    if (i === phaseIndex) step.classList.add('active');
+    else if (i < phaseIndex) step.classList.add('completed');
+  });
+
+  // Battle panel
+  if (state.isActive) {
+    $('battleInactive').style.display = 'none';
+    $('battleActive').style.display = 'block';
+  } else {
+    $('battleInactive').style.display = 'block';
+    $('battleActive').style.display = 'none';
+  }
+
+  // Scoreboard
+  updateScoreboard();
+}
+
+function updateScoreboard() {
+  if (!state.isActive || !state.customerProfile) return;
+
+  const cp = state.customerProfile;
+  $('scoreboardInactive').style.display = 'none';
+  $('scoreboardActive').style.display = 'block';
+
+  $('statOriginal').textContent = `$${cp.currentPremium}`;
+  $('statTarget').textContent = `$${cp.targetRate}`;
+  $('statOffers').textContent = `#${state.offersReceived.length}`;
+
+  if (state.offersReceived.length > 0) {
+    const bestOffer = Math.min(...state.offersReceived.map(o => o.amount));
+    const savings = cp.currentPremium - bestOffer;
+    $('statBestOffer').textContent = `$${bestOffer}`;
+    $('savingsHero').querySelector('.savings-amount').textContent = `$${savings.toFixed(0)}`;
+    $('savingsHero').querySelector('.savings-annual').textContent = `$${(savings * 12).toFixed(0)}/year`;
+
+    // Offer history
+    const offerList = $('offerList');
+    offerList.innerHTML = '';
+    state.offersReceived.forEach((offer, i) => {
+      const savings = cp.currentPremium - offer.amount;
+      const pct = (savings / cp.currentPremium * 100).toFixed(1);
+      const item = document.createElement('div');
+      item.className = 'offer-item';
+      item.innerHTML = `
+        <div>
+          <div class="offer-item-rate" style="color: ${savings > 0 ? '#00E676' : '#FF1744'}">$${offer.amount}/mo</div>
+          <div class="offer-item-meta">${offer.phase} phase · Offer #${i + 1}</div>
+        </div>
+        <div class="offer-item-score" style="color: ${savings > 0 ? '#00E676' : '#FF1744'}">
+          ${savings > 0 ? '↓' : '↑'} ${Math.abs(pct)}%
+        </div>
+      `;
+      offerList.appendChild(item);
+    });
+  }
+}
+
+function advancePhase() {
+  const currentIndex = PHASE_ORDER.indexOf(state.currentPhase);
+  if (currentIndex < PHASE_ORDER.length - 1) {
+    state.currentPhase = PHASE_ORDER[currentIndex + 1];
+    updateUI();
+    updateSharkTip();
+    saveState();
+
+    // Generate new phase-appropriate responses
+    const vars = getTemplateVars();
+    const tactics = getTacticsForPhase(state.currentPhase).filter(t => !state.tacticsUsed.includes(t.id));
+    const responses = tactics.slice(0, 3).map(tactic => {
+      const template = tactic.templates.opening[Math.floor(Math.random() * tactic.templates.opening.length)];
+      return { text: fillTemplate(template, vars), intensity: tactic.intensity, tactic: tactic.id, label: `${tactic.icon} ${tactic.name}` };
+    });
+    if (responses.length > 0) renderResponses(responses);
+  }
+
+  $('advancePhase').style.animation = '';
+}
+
+// ===== MODALS =====
+function initModals() {
+  $('closeDiscounts').addEventListener('click', () => $('discountsModal').style.display = 'none');
+  $('closeRegulations').addEventListener('click', () => $('regulationsModal').style.display = 'none');
+}
+
+function showDiscounts() {
+  const type = state.customerProfile?.insuranceType || 'auto';
+  const discounts = INSURANCE_DISCOUNTS[type] || INSURANCE_DISCOUNTS.auto;
+  const list = $('discountsList');
+  list.innerHTML = discounts.map(d => `
+    <div class="discount-item">
+      <div>
+        <div class="discount-name">${d.name}</div>
+        <div class="discount-desc">${d.description}</div>
+      </div>
+      <div class="discount-savings">${d.avgSavings}</div>
+    </div>
+  `).join('');
+  $('discountsModal').style.display = 'flex';
+}
+
+function showRegulations() {
+  const stateName = state.customerProfile?.state || 'Default';
+  const reg = STATE_REGULATIONS[stateName] || STATE_REGULATIONS.Default;
+  const info = $('regulationsInfo');
+  info.innerHTML = `
+    <div class="reg-item"><div class="reg-label">Rate Increases</div><div class="reg-value">${reg.rateIncrease}</div></div>
+    <div class="reg-item"><div class="reg-label">Your Right to Explanation</div><div class="reg-value">${reg.rightToExplanation}</div></div>
+    <div class="reg-item"><div class="reg-label">Regulatory Department</div><div class="reg-value">${reg.department}</div></div>
+    <div class="reg-item"><div class="reg-label">File a Complaint</div><div class="reg-value"><a href="${reg.complaintUrl}" target="_blank" style="color: var(--accent-cyan);">${reg.complaintUrl}</a></div></div>
+    <div class="reg-item"><div class="reg-label">🦈 Leverage Tips</div><div class="reg-value">${reg.specialNotes}</div></div>
+  `;
+  $('regulationsModal').style.display = 'flex';
+}
+
+// ===== TEMPLATE VARIABLES =====
+function getTemplateVars() {
+  const cp = state.customerProfile || {};
+  return {
+    currentPremium: cp.currentPremium || '???',
+    targetRate: cp.targetRate || Math.round((cp.currentPremium || 0) * 0.75),
+    competitorRate: cp.competitorRate || Math.round((cp.currentPremium || 0) * 0.8),
+    competitor: cp.competitor || 'a competing carrier',
+    years: cp.yearsAsCustomer || '5+',
+    claims: cp.claimsCount || 'zero',
+    increase: cp.increaseAmount || '???',
+    savings: Math.round((cp.currentPremium || 0) - (cp.competitorRate || (cp.currentPremium || 0) * 0.8)),
+    company: cp.company || 'your company',
+    state: cp.state || 'my state',
+    currentDeductible: cp.currentDeductible || '500',
+    newDeductible: cp.newDeductible || '1000',
+    cleanYears: cp.cleanYears || cp.yearsAsCustomer || '5+',
+    occupation: cp.occupation || 'my field'
+  };
+}
+
+// ===== PERSISTENCE =====
+function saveState() {
+  try {
+    if (typeof chrome !== 'undefined' && chrome.storage) {
+      chrome.storage.local.set({ sharkState: state });
+    } else {
+      localStorage.setItem('sharkState', JSON.stringify(state));
+    }
+  } catch (e) { /* silent */ }
+}
+
+function loadState() {
+  try {
+    if (typeof chrome !== 'undefined' && chrome.storage) {
+      chrome.storage.local.get('sharkState', (data) => {
+        if (data.sharkState) {
+          state = { ...state, ...data.sharkState };
+          if (state.isActive) updateUI();
+        }
+      });
+    } else {
+      const saved = localStorage.getItem('sharkState');
+      if (saved) {
+        state = { ...state, ...JSON.parse(saved) };
+        if (state.isActive) updateUI();
+      }
+    }
+  } catch (e) { /* silent */ }
+}
+
+// ===== MESSAGING WITH CONTENT SCRIPT =====
+if (typeof chrome !== 'undefined' && chrome.runtime) {
+  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (message.type === 'AGENT_MESSAGE_DETECTED') {
+      $('agentMessageInput').value = message.text;
+      processAgentMessage();
+    }
+    if (message.type === 'CHAT_DETECTED') {
+      updateSharkTip();
+    }
+  });
+}

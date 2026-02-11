@@ -1,0 +1,6 @@
+name = "insureshark-api"
+main = "worker.js"
+compatibility_date = "2024-12-01"
+
+[vars]
+ALLOWED_ORIGIN = "chrome-extension://"

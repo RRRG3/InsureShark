@@ -1,0 +1,59 @@
+{
+  "manifest_version": 3,
+  "name": "InsureShark 🦈",
+  "version": "1.0.0",
+  "description": "Cutthroat insurance negotiation co-pilot — reduces your premium, protects your coverage.",
+  "permissions": ["activeTab", "sidePanel", "storage", "scripting"],
+  "host_permissions": [
+    "*://*.geico.com/*",
+    "*://*.mercury.com/*",
+    "*://*.progressive.com/*",
+    "*://*.statefarm.com/*",
+    "*://*.allstate.com/*",
+    "*://*.libertymutual.com/*",
+    "*://*.nationwide.com/*",
+    "*://*.usaa.com/*",
+    "*://*.farmers.com/*",
+    "*://*.travelers.com/*",
+    "*://*.esurance.com/*"
+  ],
+  "background": {
+    "service_worker": "background/background.js"
+  },
+  "side_panel": {
+    "default_path": "sidepanel/sidepanel.html"
+  },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.geico.com/*",
+        "*://*.mercury.com/*",
+        "*://*.progressive.com/*",
+        "*://*.statefarm.com/*",
+        "*://*.allstate.com/*",
+        "*://*.libertymutual.com/*",
+        "*://*.nationwide.com/*",
+        "*://*.usaa.com/*",
+        "*://*.farmers.com/*",
+        "*://*.travelers.com/*",
+        "*://*.esurance.com/*"
+      ],
+      "js": ["content/content.js"],
+      "css": ["content/content.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}

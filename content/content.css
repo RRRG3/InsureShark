@@ -1,0 +1,31 @@
+/* InsureShark 🦈 — Content Script Styles */
+
+#insureshark-float {
+  position: fixed;
+  bottom: 100px;
+  right: 24px;
+  width: 48px;
+  height: 48px;
+  background: linear-gradient(135deg, #ff1744, #ff6b35);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  cursor: pointer;
+  z-index: 2147483647;
+  box-shadow: 0 4px 20px rgba(255, 23, 68, 0.4);
+  transition: all 0.3s ease;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  animation: sharkPulse 3s infinite;
+}
+
+#insureshark-float:hover {
+  transform: scale(1.15) rotate(10deg);
+  box-shadow: 0 6px 30px rgba(255, 23, 68, 0.6);
+}
+
+@keyframes sharkPulse {
+  0%, 100% { box-shadow: 0 4px 20px rgba(255, 23, 68, 0.4); }
+  50% { box-shadow: 0 4px 30px rgba(255, 23, 68, 0.7); }
+}
