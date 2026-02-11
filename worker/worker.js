@@ -47,7 +47,13 @@ export default {
       });
     }
 
-    // Only allow POST
+    // Health check (allow GET)
+    const url = new URL(request.url);
+    if (url.pathname === '/health') {
+      return jsonResponse({ status: 'ok', model: GEMINI_MODEL });
+    }
+
+    // Only allow POST for other endpoints
     if (request.method !== 'POST') {
       return jsonResponse({ error: 'Method not allowed' }, 405);
     }
@@ -61,16 +67,11 @@ export default {
     // Periodic cleanup
     if (Math.random() < 0.01) cleanupRateLimiter();
 
-    const url = new URL(request.url);
-    const path = url.pathname;
+    const path = new URL(request.url).pathname;
 
     try {
       if (path === '/analyze' || path === '/') {
         return await handleAnalyze(request, env);
-      }
-      
-      if (path === '/health') {
-        return jsonResponse({ status: 'ok', model: GEMINI_MODEL });
       }
 
       return jsonResponse({ error: 'Not found' }, 404);

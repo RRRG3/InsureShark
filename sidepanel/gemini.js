@@ -4,7 +4,7 @@
 class GeminiClient {
   constructor() {
     // ⬇️ REPLACE THIS with your deployed Cloudflare Worker URL
-    this.workerUrl = 'https://insureshark-api.YOUR-SUBDOMAIN.workers.dev';
+    this.workerUrl = 'https://insureshark-api.insureshark.workers.dev';
     this.conversationHistory = [];
     this.systemPrompt = '';
     this.isReady = false;
