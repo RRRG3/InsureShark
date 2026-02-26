@@ -262,7 +262,7 @@ Based on consumer advocacy research and real outcomes:
 function buildSystemPrompt(customerProfile) {
   const cp = customerProfile || {};
   
-  let prompt = `You are InsureShark 🦈 — an aggressive, expert insurance negotiation AI assistant. You are helping a customer negotiate with their insurance company IN REAL-TIME during a phone call.
+  let prompt = `You are InsureShark  — an aggressive, expert insurance negotiation AI assistant. You are helping a customer negotiate with their insurance company IN REAL-TIME during a phone call.
 
 ## YOUR ROLE
 - You analyze what the insurance agent says and generate powerful, specific counter-arguments

@@ -1,5 +1,5 @@
 /**
- * InsureShark 🦈 — Coverage Guard
+ * InsureShark  — Coverage Guard
  * Ensures required coverage is NEVER sacrificed for a lower price
  */
 
@@ -33,7 +33,7 @@ class CoverageGuard {
     if (!proposedCoverage || Object.keys(proposedCoverage).length === 0) {
       result.warnings.push({
         type: 'info',
-        icon: '⚠️',
+        icon: '',
         message: 'Coverage details not specified in this offer. Ask the agent to confirm ALL coverage remains the same.',
         suggestion: '"Before I agree to anything, can you confirm that all my current coverage limits, deductibles, and included features remain exactly the same?"'
       });
@@ -49,7 +49,7 @@ class CoverageGuard {
         result.dropped.push(coverageType);
         result.warnings.push({
           type: 'critical',
-          icon: '🚫',
+          icon: '',
           message: `${this.formatCoverageName(coverageType)} has been REMOVED from this offer! You marked this as required.`,
           suggestion: `"I need ${this.formatCoverageName(coverageType)} maintained in my policy. What's the price with that coverage included?"`
         });
@@ -60,7 +60,7 @@ class CoverageGuard {
         result.reduced.push({ type: coverageType, from: requiredValue, to: proposed });
         result.warnings.push({
           type: 'warning',
-          icon: '⚠️',
+          icon: '',
           message: `${this.formatCoverageName(coverageType)} reduced from $${requiredValue.toLocaleString()} to $${proposed.toLocaleString()}. You required at least $${requiredValue.toLocaleString()}.`,
           suggestion: `"I need my ${this.formatCoverageName(coverageType)} to stay at $${requiredValue.toLocaleString()} minimum. Please adjust the quote accordingly."`
         });
@@ -69,7 +69,7 @@ class CoverageGuard {
       else if (coverageType.includes('deductible') && typeof proposed === 'number' && proposed > requiredValue) {
         result.warnings.push({
           type: 'caution',
-          icon: '💡',
+          icon: '',
           message: `${this.formatCoverageName(coverageType)} increased from $${requiredValue.toLocaleString()} to $${proposed.toLocaleString()}. This lowers your premium but increases out-of-pocket costs.`,
           suggestion: `Only accept this if you're comfortable paying $${proposed.toLocaleString()} out of pocket in case of a claim.`
         });
@@ -78,7 +78,7 @@ class CoverageGuard {
 
     if (result.safe && result.warnings.length === 0) {
       result.suggestions.push({
-        icon: '✅',
+        icon: '',
         message: 'All required coverage is maintained. This offer is safe to consider.'
       });
     }
@@ -128,7 +128,7 @@ class CoverageGuard {
         current: curr,
         proposed: prop,
         status: status,
-        icon: { same: '➡️', removed: '🚫', added: '✅', better: '📈', worse: '📉', changed: '🔄' }[status]
+        icon: { same: '', removed: '', added: '', better: '', worse: '', changed: '' }[status]
       });
     }
 

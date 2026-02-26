@@ -1,5 +1,5 @@
 /**
- * InsureShark 🦈 — Deal Evaluator
+ * InsureShark  — Deal Evaluator
  * Scores offers and makes accept/reject recommendations
  */
 
@@ -29,7 +29,7 @@ class DealEvaluator {
         score: 50,
         verdict: 'UNKNOWN',
         color: '#888',
-        icon: '❓',
+        icon: '',
         reason: 'Set your current premium to evaluate offers.',
         details: []
       };
@@ -48,25 +48,25 @@ class DealEvaluator {
     // Savings percentage scoring (0-40 points)
     if (savingsPercent >= 30) {
       score += 40;
-      details.push({ icon: '🏆', text: `${savingsPercent.toFixed(1)}% savings — exceptional` });
+      details.push({ icon: '', text: `${savingsPercent.toFixed(1)}% savings — exceptional` });
     } else if (savingsPercent >= 20) {
       score += 32;
-      details.push({ icon: '🔥', text: `${savingsPercent.toFixed(1)}% savings — great` });
+      details.push({ icon: '', text: `${savingsPercent.toFixed(1)}% savings — great` });
     } else if (savingsPercent >= 15) {
       score += 25;
-      details.push({ icon: '👍', text: `${savingsPercent.toFixed(1)}% savings — good` });
+      details.push({ icon: '', text: `${savingsPercent.toFixed(1)}% savings — good` });
     } else if (savingsPercent >= 10) {
       score += 18;
-      details.push({ icon: '🤏', text: `${savingsPercent.toFixed(1)}% savings — moderate` });
+      details.push({ icon: '', text: `${savingsPercent.toFixed(1)}% savings — moderate` });
     } else if (savingsPercent >= 5) {
       score += 10;
-      details.push({ icon: '😐', text: `${savingsPercent.toFixed(1)}% savings — weak` });
+      details.push({ icon: '', text: `${savingsPercent.toFixed(1)}% savings — weak` });
     } else if (savingsPercent > 0) {
       score += 5;
-      details.push({ icon: '👎', text: `${savingsPercent.toFixed(1)}% savings — insulting` });
+      details.push({ icon: '', text: `${savingsPercent.toFixed(1)}% savings — insulting` });
     } else {
       score += 0;
-      details.push({ icon: '🚫', text: `No savings — rate increased or unchanged` });
+      details.push({ icon: '', text: `No savings — rate increased or unchanged` });
     }
 
     // Target rate scoring (0-30 points)
@@ -74,22 +74,22 @@ class DealEvaluator {
       const beatBy = ((targetRate - offeredRate) / targetRate) * 100;
       if (beatBy > 5) {
         score += 30;
-        details.push({ icon: '🎯', text: `Beat your target by ${beatBy.toFixed(1)}%!` });
+        details.push({ icon: '', text: `Beat your target by ${beatBy.toFixed(1)}%!` });
       } else {
         score += 25;
-        details.push({ icon: '✅', text: `Met your target rate of $${targetRate}/mo` });
+        details.push({ icon: '', text: `Met your target rate of $${targetRate}/mo` });
       }
     } else {
       const missBy = ((offeredRate - targetRate) / targetRate) * 100;
       if (missBy <= 5) {
         score += 15;
-        details.push({ icon: '🔶', text: `$${targetDiff.toFixed(2)}/mo above target — close` });
+        details.push({ icon: '', text: `$${targetDiff.toFixed(2)}/mo above target — close` });
       } else if (missBy <= 15) {
         score += 8;
-        details.push({ icon: '🔸', text: `$${targetDiff.toFixed(2)}/mo above target — push harder` });
+        details.push({ icon: '', text: `$${targetDiff.toFixed(2)}/mo above target — push harder` });
       } else {
         score += 0;
-        details.push({ icon: '🔴', text: `$${targetDiff.toFixed(2)}/mo above target — not acceptable` });
+        details.push({ icon: '', text: `$${targetDiff.toFixed(2)}/mo above target — not acceptable` });
       }
     }
 
@@ -98,13 +98,13 @@ class DealEvaluator {
       const vCompetitor = offeredRate - cp.competitorRate;
       if (offeredRate <= cp.competitorRate) {
         score += 20;
-        details.push({ icon: '💪', text: `Beats competitor rate of $${cp.competitorRate}/mo` });
+        details.push({ icon: '', text: `Beats competitor rate of $${cp.competitorRate}/mo` });
       } else if (vCompetitor <= 10) {
         score += 12;
-        details.push({ icon: '⚖️', text: `Within $${vCompetitor.toFixed(2)} of competitor — close enough to stay` });
+        details.push({ icon: '', text: `Within $${vCompetitor.toFixed(2)} of competitor — close enough to stay` });
       } else {
         score += 5;
-        details.push({ icon: '📉', text: `Still $${vCompetitor.toFixed(2)}/mo more than competitor` });
+        details.push({ icon: '', text: `Still $${vCompetitor.toFixed(2)}/mo more than competitor` });
       }
     } else {
       score += 10; // Neutral if no competitor data
@@ -115,10 +115,10 @@ class DealEvaluator {
       const lastOffer = this.evaluationHistory[this.evaluationHistory.length - 1].offeredRate;
       if (offeredRate < lastOffer) {
         score += 10;
-        details.push({ icon: '📊', text: `Rate dropped $${(lastOffer - offeredRate).toFixed(2)} since last offer — momentum!` });
+        details.push({ icon: '', text: `Rate dropped $${(lastOffer - offeredRate).toFixed(2)} since last offer — momentum!` });
       } else {
         score += 0;
-        details.push({ icon: '⏸️', text: `Rate unchanged or increased from last offer` });
+        details.push({ icon: '️', text: `Rate unchanged or increased from last offer` });
       }
     } else {
       score += 5;
@@ -129,22 +129,22 @@ class DealEvaluator {
     if (score >= 80) {
       verdict = 'ACCEPT';
       color = '#00E676';
-      icon = '🟢';
+      icon = '';
       action = 'This is a strong deal. Lock it in — but verify coverage first!';
     } else if (score >= 60) {
       verdict = 'CONSIDER';
       color = '#FFD93D';
-      icon = '🟡';
+      icon = '';
       action = 'Decent offer, but you can likely squeeze out more. Try one more push.';
     } else if (score >= 35) {
       verdict = 'PUSH';
       color = '#FF6B35';
-      icon = '🟠';
+      icon = '';
       action = 'Not good enough. Deploy more tactics — escalate or use competitor card.';
     } else {
       verdict = 'REJECT';
       color = '#FF1744';
-      icon = '🔴';
+      icon = '';
       action = 'Insulting offer. Escalate immediately or threaten cancellation.';
     }
 

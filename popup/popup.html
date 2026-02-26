@@ -1,152 +1,355 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>InsureShark</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
-  <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>InsureShark</title>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
 
-    body {
-      width: 320px;
-      font-family: 'Inter', -apple-system, sans-serif;
-      background: #0a0a0f;
-      color: #f0f0ff;
-      overflow: hidden;
-    }
+      body {
+        width: 340px;
+        font-family: "Inter", -apple-system, sans-serif;
+        background: #F5F4F0;
+        color: #0D0D0D;
+        overflow: hidden;
+        -webkit-font-smoothing: antialiased;
+      }
 
-    .popup {
-      padding: 20px;
-    }
+      /* Top red gradient bar */
+      .popup::before {
+        content: '';
+        display: block;
+        height: 3px;
+        background: linear-gradient(90deg, #E8200E, #D45000);
+      }
 
-    .popup-header {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 16px;
-    }
+      .popup { padding: 16px 18px 18px; }
 
-    .popup-logo {
-      font-size: 32px;
-      filter: drop-shadow(0 0 8px rgba(255, 23, 68, 0.5));
-    }
+      /* Header */
+      .popup-header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 14px;
+        padding-bottom: 14px;
+        border-bottom: 1px solid rgba(0,0,0,0.07);
+      }
 
-    .popup-title {
-      font-size: 22px;
-      font-weight: 800;
-      background: linear-gradient(135deg, #ff1744, #ff6b35);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
-    }
+      .popup-logo {
+        font-size: 30px;
+        filter: drop-shadow(0 2px 6px rgba(232,32,14,0.4));
+      }
 
-    .popup-status {
-      background: #1a1a2e;
-      border: 1px solid #2a2a45;
-      border-radius: 12px;
-      padding: 14px;
-      margin-bottom: 16px;
-      text-align: center;
-    }
+      .popup-title-wrap { flex: 1; }
 
-    .status-inactive {
-      color: #8888aa;
-      font-size: 13px;
-    }
+      .popup-title {
+        font-family: "Playfair Display", serif;
+        font-size: 22px;
+        font-weight: 800;
+        color: #0D0D0D;
+        letter-spacing: -0.5px;
+        line-height: 1;
+      }
+      .popup-title span { color: #E8200E; }
 
-    .status-active {
-      color: #00e676;
-      font-size: 13px;
-      font-weight: 600;
-    }
+      .popup-version {
+        font-size: 10px;
+        color: #909090;
+        margin-top: 3px;
+        font-weight: 500;
+      }
 
-    .status-phase {
-      font-size: 11px;
-      color: #8888aa;
-      margin-top: 4px;
-    }
+      /* Status card */
+      .status-card {
+        background: #FFFFFF;
+        border: 1px solid rgba(0,0,0,0.08);
+        border-radius: 12px;
+        padding: 12px 14px;
+        margin-bottom: 10px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+      }
 
-    .popup-btn {
-      width: 100%;
-      padding: 12px;
-      background: linear-gradient(135deg, #ff1744, #ff6b35);
-      border: none;
-      border-radius: 10px;
-      color: white;
-      font-family: 'Inter', sans-serif;
-      font-size: 14px;
-      font-weight: 700;
-      cursor: pointer;
-      transition: all 0.3s;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-    }
+      .status-inactive {
+        color: #909090;
+        font-size: 13px;
+        text-align: center;
+        line-height: 1.5;
+      }
 
-    .popup-btn:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 4px 20px rgba(255, 23, 68, 0.3);
-    }
+      .status-active-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
 
-    .popup-tagline {
-      text-align: center;
-      margin-top: 14px;
-      font-size: 11px;
-      color: #5555777;
-      font-style: italic;
-    }
+      .status-dot {
+        width: 8px; height: 8px;
+        border-radius: 50%;
+        background: #1A7A45;
+        box-shadow: 0 0 0 3px rgba(26,122,69,0.2);
+        animation: pulse 2s infinite;
+      }
 
-    .popup-features {
-      margin-top: 14px;
-      padding-top: 14px;
-      border-top: 1px solid #2a2a45;
-    }
+      @keyframes pulse {
+        0%, 100% { opacity: 1; transform: scale(1); }
+        50% { opacity: 0.6; transform: scale(1.2); }
+      }
 
-    .feature-item {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 0;
-      font-size: 12px;
-      color: #8888aa;
-    }
+      .status-label {
+        font-size: 12px;
+        font-weight: 700;
+        color: #1A7A45;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+      }
 
-    .feature-icon {
-      font-size: 14px;
-    }
-  </style>
-</head>
-<body>
-  <div class="popup">
-    <div class="popup-header">
-      <span class="popup-logo">🦈</span>
-      <span class="popup-title">InsureShark</span>
-    </div>
+      .status-company {
+        font-size: 13px;
+        color: #0D0D0D;
+        margin-top: 5px;
+        font-weight: 600;
+      }
 
-    <div class="popup-status" id="statusContainer">
-      <div class="status-inactive" id="statusInactive">
-        No active negotiation
+      .status-phase {
+        font-size: 11px;
+        color: #6C5FC7;
+        margin-top: 3px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+      }
+
+      /* Deal meter */
+      .deal-meter {
+        background: #FFFFFF;
+        border: 1px solid rgba(0,0,0,0.08);
+        border-radius: 12px;
+        padding: 12px 14px;
+        margin-bottom: 10px;
+        display: none;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+        position: relative;
+        overflow: hidden;
+      }
+      .deal-meter::before {
+        content: '';
+        position: absolute;
+        top: 0; left: 0; right: 0;
+        height: 2px;
+        background: linear-gradient(90deg, #E8200E, #D45000);
+      }
+
+      .deal-meter-title {
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 0.7px;
+        color: #909090;
+        margin-bottom: 9px;
+        font-weight: 700;
+      }
+
+      .deal-meter-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 12px;
+        margin-bottom: 5px;
+      }
+
+      .deal-meter-label { color: #909090; font-weight: 500; }
+      .deal-meter-val { font-weight: 700; color: #0D0D0D; }
+      .deal-meter-val.good { color: #1A7A45; }
+      .deal-meter-val.target { color: #6C5FC7; }
+
+      .deal-progress-track {
+        height: 5px;
+        background: #ECEAE5;
+        border-radius: 3px;
+        margin-top: 9px;
+        overflow: hidden;
+      }
+
+      .deal-progress-bar {
+        height: 100%;
+        width: 0%;
+        border-radius: 3px;
+        background: linear-gradient(90deg, #1A7A45, #0F5C32);
+        transition: all 0.6s cubic-bezier(0.2,0.8,0.2,1);
+      }
+
+      .deal-savings-line {
+        text-align: center;
+        font-size: 12px;
+        font-weight: 700;
+        margin-top: 8px;
+        color: #1A7A45;
+      }
+
+      /* Lifetime savings */
+      .lifetime-section {
+        background: linear-gradient(135deg, rgba(232,32,14,0.06), rgba(212,80,0,0.04));
+        border: 1px solid rgba(232,32,14,0.15);
+        border-radius: 12px;
+        padding: 10px 14px;
+        margin-bottom: 10px;
+        display: none;
+        box-shadow: 0 1px 4px rgba(232,32,14,0.08);
+      }
+
+      .lifetime-title {
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 0.6px;
+        color: #E8200E;
+        margin-bottom: 7px;
+        font-weight: 700;
+      }
+
+      .lifetime-stats { display: flex; gap: 12px; }
+
+      .lifetime-stat { flex: 1; text-align: center; }
+
+      .lifetime-val {
+        font-family: "Playfair Display", serif;
+        font-size: 18px;
+        font-weight: 800;
+        color: #E8200E;
+        line-height: 1;
+      }
+
+      .lifetime-label {
+        font-size: 10px;
+        color: #909090;
+        margin-top: 3px;
+        font-weight: 500;
+      }
+
+      /* Main button */
+      .popup-btn {
+        width: 100%;
+        padding: 13px;
+        background: linear-gradient(135deg, #E8200E, #C41508);
+        border: none;
+        border-radius: 24px;
+        color: white;
+        font-family: "Inter", sans-serif;
+        font-size: 14px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.22s;
+        letter-spacing: -0.01em;
+        margin-bottom: 12px;
+        box-shadow: 0 4px 16px rgba(232,32,14,0.28);
+        position: relative;
+        overflow: hidden;
+      }
+      .popup-btn::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(135deg, rgba(255,255,255,0.15), transparent 55%);
+        pointer-events: none;
+      }
+      .popup-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 22px rgba(232,32,14,0.38);
+      }
+      .popup-btn:active { transform: translateY(0); }
+
+      /* Feature list */
+      .popup-features {
+        padding-top: 10px;
+        border-top: 1px solid rgba(0,0,0,0.07);
+      }
+
+      .feature-item {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 4px 0;
+        font-size: 11px;
+        color: #6A6A6A;
+        font-weight: 500;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="popup">
+      <div class="popup-header">
+        <span class="popup-logo" style="font-family: var(--font-display); font-weight: 800; font-size: 24px; color: var(--accent-red);">IS</span>
+        <div class="popup-title-wrap">
+          <div class="popup-title">Insure<span>Shark</span></div>
+          <div class="popup-version">v1.2.0 · AI-Powered Negotiation</div>
+        </div>
       </div>
-      <div class="status-active" id="statusActive" style="display:none;">
-        🦈 Negotiating...
-        <div class="status-phase" id="statusPhase"></div>
+
+      <!-- Session Status -->
+      <div class="status-card">
+        <div id="statusInactive" class="status-inactive">
+          No active negotiation<br />Open the panel to start
+        </div>
+        <div id="statusActive" style="display: none">
+          <div class="status-active-row">
+            <div class="status-dot"></div>
+            <div class="status-label">Live Negotiation</div>
+          </div>
+          <div class="status-company" id="statusCompany"></div>
+          <div class="status-phase" id="statusPhase"></div>
+        </div>
+      </div>
+
+      <!-- Live Deal Meter -->
+      <div class="deal-meter" id="premiumMeter">
+        <div class="deal-meter-title">Live Deal Meter</div>
+        <div class="deal-meter-row">
+          <span class="deal-meter-label">Original</span>
+          <span class="deal-meter-val" id="meterCurrent">—</span>
+        </div>
+        <div class="deal-meter-row">
+          <span class="deal-meter-label">Best Offer</span>
+          <span class="deal-meter-val good" id="meterBest">No offers yet</span>
+        </div>
+        <div class="deal-meter-row">
+          <span class="deal-meter-label">Your Target</span>
+          <span class="deal-meter-val target" id="meterTarget">—</span>
+        </div>
+        <div class="deal-progress-track">
+          <div class="deal-progress-bar" id="dealProgressBar"></div>
+        </div>
+        <div class="deal-savings-line" id="meterSavings" style="color: #909090; font-size: 11px; margin-top: 8px">
+          Waiting for offers...
+        </div>
+      </div>
+
+      <!-- Lifetime Savings -->
+      <div class="lifetime-section" id="lifetimeSection">
+        <div class="lifetime-title">Lifetime Shark Savings</div>
+        <div class="lifetime-stats">
+          <div class="lifetime-stat">
+            <div class="lifetime-val" id="lifetimeSavings">$0</div>
+            <div class="lifetime-label">Annual Savings</div>
+          </div>
+          <div class="lifetime-stat">
+            <div class="lifetime-val" id="lifetimeNego">0</div>
+            <div class="lifetime-label">Negotiations Won</div>
+          </div>
+        </div>
+      </div>
+
+      <button class="popup-btn" id="openPanel">
+        Open Negotiation Panel
+      </button>
+
+      <div class="popup-features">
+        <div class="feature-item">Gemini AI counter-scripts in real-time</div>
+        <div class="feature-item">Coverage Guard — never lose protection</div>
+        <div class="feature-item">5-phase negotiation state machine</div>
+        <div class="feature-item">State regulation leverage knowledge</div>
       </div>
     </div>
 
-    <button class="popup-btn" id="openPanel">
-      🦈 Open Negotiation Panel
-    </button>
-
-    <div class="popup-features">
-      <div class="feature-item"><span class="feature-icon">🔪</span> 12 hardball negotiation tactics</div>
-      <div class="feature-item"><span class="feature-icon">📊</span> Real-time deal scoring</div>
-      <div class="feature-item"><span class="feature-icon">🛡️</span> Coverage protection guard</div>
-      <div class="feature-item"><span class="feature-icon">⚖️</span> State regulation knowledge</div>
-    </div>
-
-    <p class="popup-tagline">Cut your insurance premium. Keep your coverage. 🦈</p>
-  </div>
-
-  <script src="popup.js"></script>
-</body>
+    <script src="popup.js"></script>
+  </body>
 </html>

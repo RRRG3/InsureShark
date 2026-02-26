@@ -1,5 +1,5 @@
 /**
- * InsureShark 🦈 — Negotiation State Machine
+ * InsureShark  — Negotiation State Machine
  * Manages the 5-phase negotiation flow
  */
 
@@ -10,7 +10,7 @@ import { checkCoverage } from './coverage-guard.js';
 const PHASES = {
   OPENING: {
     name: 'Opening',
-    icon: '🎯',
+    icon: '',
     color: '#4ECDC4',
     description: 'State your case clearly and establish authority',
     tips: [
@@ -23,7 +23,7 @@ const PHASES = {
   },
   INFORMATION: {
     name: 'Information Gathering',
-    icon: '🔍',
+    icon: '',
     color: '#FFD93D',
     description: 'Get the agent to justify the rate increase',
     tips: [
@@ -36,7 +36,7 @@ const PHASES = {
   },
   PRESSURE: {
     name: 'Pressure',
-    icon: '🔥',
+    icon: '',
     color: '#FF6B35',
     description: 'Deploy competitor quotes and demand action',
     tips: [
@@ -49,7 +49,7 @@ const PHASES = {
   },
   ESCALATION: {
     name: 'Escalation',
-    icon: '⚡',
+    icon: '',
     color: '#FF1744',
     description: 'Request supervisor or retention department',
     tips: [
@@ -62,7 +62,7 @@ const PHASES = {
   },
   CLOSE: {
     name: 'Close the Deal',
-    icon: '🦈',
+    icon: '',
     color: '#00E676',
     description: 'Lock in the best rate with confirmed coverage',
     tips: [
@@ -256,21 +256,21 @@ class NegotiationEngine {
           text: `That's a step in the right direction, but I was hoping for something closer to $${vars.targetRate}/month. I'm seeing rates ${Math.round((analysis.offerAmount - vars.targetRate) / vars.targetRate * 100)}% lower from competitors. Can you do better?`,
           intensity: 7,
           tactic: 'counter_offer',
-          label: '🔥 Push for More'
+          label: ' Push for More'
         });
       } else if (dealScore.verdict === 'CONSIDER') {
         responses.push({
           text: `We're getting closer. That's a decent offer, but I'd like to see if we can close the remaining gap. Can you check if there are any additional discounts we haven't applied yet?`,
           intensity: 5,
           tactic: 'squeeze',
-          label: '🤏 Squeeze More'
+          label: ' Squeeze More'
         });
       } else if (dealScore.verdict === 'ACCEPT') {
         responses.push({
           text: `That works for me. Before I confirm, I want to verify: all my current coverage limits and deductibles remain exactly the same, correct? And can I get a confirmation number and written summary of the new rate?`,
           intensity: 2,
           tactic: 'accept',
-          label: '✅ Accept & Lock In'
+          label: ' Accept & Lock In'
         });
       }
     }
@@ -314,31 +314,31 @@ class NegotiationEngine {
         text: `I understand there are limits at your level. Could you please transfer me to someone with more authority? A retention specialist or supervisor might have access to different options.`,
         intensity: 8,
         tactic: 'escalation_request',
-        label: '⬆️ Escalate'
+        label: ' Escalate'
       },
       'already_best': {
         text: `With all respect, I find that hard to accept. I have a competing quote for $${vars.competitorRate}/month with equivalent coverage. If this truly is your best, then I'll need to proceed with that other offer.`,
         intensity: 9,
         tactic: 'competitor_pressure',
-        label: '💀 Call Their Bluff'
+        label: ' Call Their Bluff'
       },
       'policy_limit': {
         text: `I appreciate that there are policies in place. But policies also exist to retain valuable long-term customers. I've been with you for ${vars.years} years. Surely there's an exception process for customers in my position?`,
         intensity: 7,
         tactic: 'exception_request',
-        label: '🎯 Push Exception'
+        label: ' Push Exception'
       },
       'coverage_warning': {
         text: `I'm not asking to reduce my coverage — I'm asking for a fair price on the coverage I already have. My risk profile hasn't changed, so my rate shouldn't be going up.`,
         intensity: 6,
         tactic: 'redirect',
-        label: '🔄 Redirect'
+        label: ' Redirect'
       },
       'deflection': {
         text: `I understand market conditions exist, but I need specifics about MY account. What factors on MY profile are driving this increase? I have a right to know.`,
         intensity: 7,
         tactic: 'demand_specifics',
-        label: '🔍 Demand Specifics'
+        label: ' Demand Specifics'
       }
     };
 
@@ -391,19 +391,19 @@ class NegotiationEngine {
     if (savingsPercent >= 25 || (targetMet && savingsPercent >= 15)) {
       score = 90;
       verdict = 'ACCEPT';
-      reason = `🟢 Excellent deal! ${savingsPercent.toFixed(1)}% savings ($${(cp.currentPremium - offerAmount).toFixed(2)}/mo). This is a strong result.`;
+      reason = ` Excellent deal! ${savingsPercent.toFixed(1)}% savings ($${(cp.currentPremium - offerAmount).toFixed(2)}/mo). This is a strong result.`;
     } else if (savingsPercent >= 15 || targetMet) {
       score = 70;
       verdict = 'CONSIDER';
-      reason = `🟡 Good offer — ${savingsPercent.toFixed(1)}% savings. You could push for more, but this is respectable.`;
+      reason = ` Good offer — ${savingsPercent.toFixed(1)}% savings. You could push for more, but this is respectable.`;
     } else if (savingsPercent >= 5) {
       score = 40;
       verdict = 'REJECT';
-      reason = `🔴 Only ${savingsPercent.toFixed(1)}% savings. Push harder — you should aim for at least 15-25% reduction.`;
+      reason = ` Only ${savingsPercent.toFixed(1)}% savings. Push harder — you should aim for at least 15-25% reduction.`;
     } else {
       score = 10;
       verdict = 'REJECT';
-      reason = `🔴 Insulting offer. ${savingsPercent.toFixed(1)}% is barely a token gesture. Escalate immediately.`;
+      reason = ` Insulting offer. ${savingsPercent.toFixed(1)}% is barely a token gesture. Escalate immediately.`;
     }
 
     return { score, verdict, reason, savingsPercent, monthlySavings: cp.currentPremium - offerAmount };
@@ -415,37 +415,37 @@ class NegotiationEngine {
   getSharkTip(analysis) {
     const tips = {
       OPENING: [
-        '🦈 Be warm but firm. You\'re setting the tone for the entire negotiation.',
-        '🦈 Don\'t reveal your target price yet — let them make the first move.',
-        '🦈 Mention competitors early to signal you have options.'
+        ' Be warm but firm. You\'re setting the tone for the entire negotiation.',
+        ' Don\'t reveal your target price yet — let them make the first move.',
+        ' Mention competitors early to signal you have options.'
       ],
       INFORMATION: [
-        '🦈 Don\'t let them hide behind "market conditions." Demand YOUR specific factors.',
-        '🦈 Take notes on every reason they give — you\'ll use these as leverage later.',
-        '🦈 If they can\'t explain the increase clearly, they probably can\'t defend it.'
+        ' Don\'t let them hide behind "market conditions." Demand YOUR specific factors.',
+        ' Take notes on every reason they give — you\'ll use these as leverage later.',
+        ' If they can\'t explain the increase clearly, they probably can\'t defend it.'
       ],
       PRESSURE: [
-        '🦈 Now is the time to go hard. Stack competitor quotes + loyalty pressure.',
-        '🦈 Never accept the first counter-offer. There\'s always more room.',
-        '🦈 If they\'re getting closer, say "We\'re almost there" to keep momentum.'
+        ' Now is the time to go hard. Stack competitor quotes + loyalty pressure.',
+        ' Never accept the first counter-offer. There\'s always more room.',
+        ' If they\'re getting closer, say "We\'re almost there" to keep momentum.'
       ],
       ESCALATION: [
-        '🦈 Retention departments exist specifically to give discounts. Use them.',
-        '🦈 Supervisors can override what regular agents can\'t. Always escalate.',
-        '🦈 Mentioning your state insurance commissioner creates real urgency.'
+        ' Retention departments exist specifically to give discounts. Use them.',
+        ' Supervisors can override what regular agents can\'t. Always escalate.',
+        ' Mentioning your state insurance commissioner creates real urgency.'
       ],
       CLOSE: [
-        '🦈 ALWAYS get the new rate in writing before ending the chat.',
-        '🦈 Verify every coverage detail hasn\'t changed.',
-        '🦈 Get a confirmation number. No number = no deal.'
+        ' ALWAYS get the new rate in writing before ending the chat.',
+        ' Verify every coverage detail hasn\'t changed.',
+        ' Get a confirmation number. No number = no deal.'
       ]
     };
 
     if (analysis && analysis.isDeflection) {
-      return '🦈 They\'re deflecting! Don\'t let vague answers slide. Press for specifics.';
+      return ' They\'re deflecting! Don\'t let vague answers slide. Press for specifics.';
     }
     if (analysis && analysis.isObjection && analysis.objectionType === 'already_best') {
-      return '🦈 "Best rate" is almost never true. Retention and supervisors have deeper discounts.';
+      return ' "Best rate" is almost never true. Retention and supervisors have deeper discounts.';
     }
 
     const phaseTips = tips[this.currentPhase] || tips.OPENING;
@@ -496,7 +496,7 @@ class NegotiationEngine {
         ),
         intensity: 5,
         tactic: 'loyalty_play',
-        label: '🤝 Open with Loyalty'
+        label: ' Open with Loyalty'
       },
       {
         text: fillTemplate(
@@ -514,7 +514,7 @@ class NegotiationEngine {
         ),
         intensity: 9,
         tactic: 'cancellation_bluff',
-        label: '💀 Open Aggressively'
+        label: ' Open Aggressively'
       }
     ];
   }

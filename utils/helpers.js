@@ -1,5 +1,5 @@
 /**
- * InsureShark 🦈 — Shared Utilities
+ * InsureShark  — Shared Utilities
  */
 
 /**

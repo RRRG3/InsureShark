@@ -1,9 +1,16 @@
 {
   "manifest_version": 3,
-  "name": "InsureShark 🦈",
-  "version": "1.0.0",
-  "description": "Cutthroat insurance negotiation co-pilot — reduces your premium, protects your coverage.",
-  "permissions": ["activeTab", "sidePanel", "storage", "scripting"],
+  "name": "InsureShark",
+  "version": "1.2.0",
+  "description": "Your AI negotiation co-pilot for insurance — slash premiums with real-time counter-scripts, deal scoring, and coverage protection.",
+  "permissions": [
+    "activeTab",
+    "sidePanel",
+    "storage",
+    "scripting",
+    "alarms",
+    "notifications"
+  ],
   "host_permissions": [
     "*://*.geico.com/*",
     "*://*.mercury.com/*",
@@ -15,7 +22,24 @@
     "*://*.usaa.com/*",
     "*://*.farmers.com/*",
     "*://*.travelers.com/*",
-    "*://*.esurance.com/*"
+    "*://*.esurance.com/*",
+    "*://*.lemonade.com/*",
+    "*://*.rootinsurance.com/*",
+    "*://*.hippo.com/*",
+    "*://*.metlife.com/*",
+    "*://*.aaa.com/*",
+    "*://*.csaa.com/*",
+    "*://*.hartford.com/*",
+    "*://*.amica.com/*",
+    "*://*.auto-owners.com/*",
+    "*://*.ericinsurance.com/*",
+    "*://*.clearcover.com/*",
+    "*://*.dairylandinsurance.com/*",
+    "*://*.nycm.com/*",
+    "*://*.mapfre.com/*",
+    "*://*.safeco.com/*",
+    "*://*.21stcentury.com/*",
+    "*://*.bristolwest.com/*"
   ],
   "background": {
     "service_worker": "background/background.js"
@@ -29,7 +53,8 @@
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
-    }
+    },
+    "default_title": "InsureShark  — Click to open negotiation panel"
   },
   "content_scripts": [
     {
@@ -44,11 +69,24 @@
         "*://*.usaa.com/*",
         "*://*.farmers.com/*",
         "*://*.travelers.com/*",
-        "*://*.esurance.com/*"
+        "*://*.esurance.com/*",
+        "*://*.lemonade.com/*",
+        "*://*.rootinsurance.com/*",
+        "*://*.hippo.com/*",
+        "*://*.metlife.com/*",
+        "*://*.aaa.com/*",
+        "*://*.csaa.com/*",
+        "*://*.hartford.com/*",
+        "*://*.amica.com/*",
+        "*://*.auto-owners.com/*",
+        "*://*.clearcover.com/*",
+        "*://*.dairylandinsurance.com/*",
+        "*://*.safeco.com/*"
       ],
       "js": ["content/content.js"],
       "css": ["content/content.css"],
-      "run_at": "document_idle"
+      "run_at": "document_idle",
+      "all_frames": false
     }
   ],
   "icons": {

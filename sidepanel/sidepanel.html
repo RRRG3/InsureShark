@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>InsureShark 🦈</title>
+    <title>InsureShark </title>
     <link rel="stylesheet" href="sidepanel.css" />
     <link
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap"
@@ -16,7 +16,7 @@
       <header class="header">
         <div class="header-top">
           <div class="logo">
-            <span class="logo-icon">🦈</span>
+            <span class="logo-icon"></span>
             <span class="logo-text">InsureShark</span>
           </div>
           <div class="session-status" id="sessionStatus">
@@ -26,27 +26,27 @@
         </div>
         <div class="phase-bar" id="phaseBar">
           <div class="phase-step active" data-phase="OPENING">
-            <span class="phase-icon">🎯</span>
+            <span class="phase-icon"></span>
             <span class="phase-label">Open</span>
           </div>
           <div class="phase-connector"></div>
           <div class="phase-step" data-phase="INFORMATION">
-            <span class="phase-icon">🔍</span>
+            <span class="phase-icon"></span>
             <span class="phase-label">Info</span>
           </div>
           <div class="phase-connector"></div>
           <div class="phase-step" data-phase="PRESSURE">
-            <span class="phase-icon">🔥</span>
+            <span class="phase-icon"></span>
             <span class="phase-label">Pressure</span>
           </div>
           <div class="phase-connector"></div>
           <div class="phase-step" data-phase="ESCALATION">
-            <span class="phase-icon">⚡</span>
+            <span class="phase-icon"></span>
             <span class="phase-label">Escalate</span>
           </div>
           <div class="phase-connector"></div>
           <div class="phase-step" data-phase="CLOSE">
-            <span class="phase-icon">🦈</span>
+            <span class="phase-icon"></span>
             <span class="phase-label">Close</span>
           </div>
         </div>
@@ -55,23 +55,23 @@
       <!-- Tab Navigation -->
       <nav class="tabs">
         <button class="tab active" data-tab="setup" id="tabSetup">
-          <span class="tab-icon">⚙️</span> Setup
+          <span class="tab-icon"></span> Setup
         </button>
         <button class="tab" data-tab="playbook" id="tabPlaybook">
-          <span class="tab-icon">📋</span> Playbook
+          <span class="tab-icon"></span> Playbook
         </button>
         <button class="tab" data-tab="battle" id="tabBattle">
-          <span class="tab-icon">⚔️</span> Battle
+          <span class="tab-icon">️</span> Battle
         </button>
         <button class="tab" data-tab="scoreboard" id="tabScoreboard">
-          <span class="tab-icon">📊</span> Score
+          <span class="tab-icon"></span> Score
         </button>
       </nav>
 
       <!-- Setup Tab -->
       <section class="tab-content active" id="setupPanel">
         <div class="section-card">
-          <h3 class="section-title">🏢 Insurance Company</h3>
+          <h3 class="section-title"> Insurance Company</h3>
           <select id="companySelect" class="input-select">
             <option value="">Select your insurance company</option>
             <option value="AAA">AAA Insurance</option>
@@ -97,7 +97,7 @@
         </div>
 
         <div class="section-card">
-          <h3 class="section-title">💰 Premium Details</h3>
+          <h3 class="section-title"> Premium Details</h3>
           <div class="input-group">
             <label>Current Monthly Premium ($)</label>
             <input
@@ -150,7 +150,7 @@
         </div>
 
         <div class="section-card">
-          <h3 class="section-title">👤 Your Profile</h3>
+          <h3 class="section-title"> Your Profile</h3>
           <div class="input-row">
             <div class="input-group half">
               <label>Years as Customer</label>
@@ -242,22 +242,22 @@
           <div class="input-group">
             <label>Insurance Type</label>
             <select id="insuranceType" class="input-select">
-              <option value="auto">🚗 Auto Insurance</option>
-              <option value="home">🏠 Home / Homeowners Insurance</option>
-              <option value="renters">🏢 Renters Insurance</option>
-              <option value="life">💀 Life Insurance</option>
-              <option value="health">🏥 Health Insurance</option>
-              <option value="umbrella">☂️ Umbrella Insurance</option>
-              <option value="condo">🏙️ Condo / HO-6 Insurance</option>
-              <option value="motorcycle">🏍️ Motorcycle Insurance</option>
-              <option value="boat">🚤 Boat / Watercraft Insurance</option>
-              <option value="business">🏪 Small Business Insurance</option>
+              <option value="auto"> Auto Insurance</option>
+              <option value="home"> Home / Homeowners Insurance</option>
+              <option value="renters"> Renters Insurance</option>
+              <option value="life"> Life Insurance</option>
+              <option value="health"> Health Insurance</option>
+              <option value="umbrella"> Umbrella Insurance</option>
+              <option value="condo"> Condo / HO-6 Insurance</option>
+              <option value="motorcycle"> Motorcycle Insurance</option>
+              <option value="boat"> Boat / Watercraft Insurance</option>
+              <option value="business"> Small Business Insurance</option>
             </select>
           </div>
         </div>
 
         <div class="section-card">
-          <h3 class="section-title">🛡️ Must-Have Coverage</h3>
+          <h3 class="section-title"> Must-Have Coverage</h3>
           <p class="section-hint">
             The shark will NEVER let the agent remove these — check what matters to you
           </p>
@@ -267,36 +267,46 @@
         </div>
 
         <div class="section-card ai-config-card">
-          <h3 class="section-title">🧠 AI Brain</h3>
+          <h3 class="section-title"> AI Brain</h3>
           <p class="section-hint">
             Powered by Google Gemini AI — real-time intelligent analysis of agent tactics with context-aware counter-strategies.
           </p>
           <div class="ai-status" id="aiStatus">
             <span class="ai-status-dot online"></span>
-            <span class="ai-status-text">🧠 AI Ready — starts when you negotiate</span>
+            <span class="ai-status-text"> AI Ready — starts when you negotiate</span>
+          </div>
+        </div>
+
+          <div class="input-group">
+            <label>Policy Renewal Date (optional)</label>
+            <input
+              type="date"
+              id="renewalDate"
+              class="input-field"
+            />
           </div>
         </div>
 
         <button class="btn-primary" id="startSession">
-          🦈 Start Negotiation
+           Start Negotiation
         </button>
       </section>
 
       <!-- Playbook Tab (Pre-Call Prep) -->
       <section class="tab-content" id="playbookPanel">
         <div class="playbook-inactive" id="playbookInactive">
-          <div class="battle-inactive-icon">📋</div>
+          <div class="battle-inactive-icon"></div>
           <p>Set up your profile first, then generate your call playbook</p>
           <button class="btn-secondary" id="goToSetupFromPlaybook">Go to Setup</button>
         </div>
 
         <div class="playbook-active" id="playbookActive" style="display: none">
           <div class="playbook-header">
-            <h2 class="playbook-title">🦈 Your Call Playbook</h2>
+            <h2 class="playbook-title"> Your Call Playbook</h2>
             <p class="playbook-subtitle">Print this or keep it open during your call</p>
             <div class="playbook-actions">
-              <button class="btn-small btn-print" id="printPlaybook">🖨️ Print</button>
-              <button class="btn-small btn-copy-all" id="copyPlaybook">📋 Copy All</button>
+              <button class="btn-small btn-print" id="printPlaybook">️ Print</button>
+              <button class="btn-small btn-copy-all" id="copyPlaybook"> Copy All</button>
             </div>
           </div>
 
@@ -306,7 +316,7 @@
             <div class="playbook-section">
               <div class="playbook-section-header">
                 <span class="playbook-section-num">1</span>
-                <h3>📊 Your Ammunition</h3>
+                <h3> Your Ammunition</h3>
               </div>
               <div class="playbook-section-body" id="pbProfileSummary"></div>
             </div>
@@ -315,7 +325,7 @@
             <div class="playbook-section">
               <div class="playbook-section-header">
                 <span class="playbook-section-num">2</span>
-                <h3>🎯 Opening Script</h3>
+                <h3> Opening Script</h3>
               </div>
               <p class="playbook-hint">Choose ONE of these three openers based on your comfort level:</p>
               <div class="playbook-section-body" id="pbOpeningScript"></div>
@@ -325,7 +335,7 @@
             <div class="playbook-section">
               <div class="playbook-section-header">
                 <span class="playbook-section-num">3</span>
-                <h3>💰 If They Offer a Small Discount</h3>
+                <h3> If They Offer a Small Discount</h3>
               </div>
               <p class="playbook-hint">Use these when their first offer is weak (under 15%):</p>
               <div class="playbook-section-body" id="pbWeakOffer"></div>
@@ -335,7 +345,7 @@
             <div class="playbook-section">
               <div class="playbook-section-header">
                 <span class="playbook-section-num">4</span>
-                <h3>🚫 If They Say "That's Our Best Rate"</h3>
+                <h3> If They Say "That's Our Best Rate"</h3>
               </div>
               <p class="playbook-hint">Classic objection — here's how to destroy it:</p>
               <div class="playbook-section-body" id="pbObjections"></div>
@@ -345,7 +355,7 @@
             <div class="playbook-section">
               <div class="playbook-section-header">
                 <span class="playbook-section-num">5</span>
-                <h3>⬆️ Escalation — Ask for a Supervisor</h3>
+                <h3> Escalation — Ask for a Supervisor</h3>
               </div>
               <p class="playbook-hint">If the rep can't help, demand escalation:</p>
               <div class="playbook-section-body" id="pbEscalation"></div>
@@ -355,7 +365,7 @@
             <div class="playbook-section playbook-section-nuclear">
               <div class="playbook-section-header">
                 <span class="playbook-section-num">6</span>
-                <h3>💀 Nuclear — Cancellation Threat</h3>
+                <h3> Nuclear — Cancellation Threat</h3>
               </div>
               <p class="playbook-hint">Last resort. Say this only if nothing else works:</p>
               <div class="playbook-section-body" id="pbNuclear"></div>
@@ -365,7 +375,7 @@
             <div class="playbook-section">
               <div class="playbook-section-header">
                 <span class="playbook-section-num">7</span>
-                <h3>✅ When You Accept — Lock It Down</h3>
+                <h3> When You Accept — Lock It Down</h3>
               </div>
               <p class="playbook-hint">NEVER accept without saying this:</p>
               <div class="playbook-section-body" id="pbAccept"></div>
@@ -375,7 +385,7 @@
             <div class="playbook-section">
               <div class="playbook-section-header">
                 <span class="playbook-section-num">8</span>
-                <h3>💡 Discounts to Ask About</h3>
+                <h3> Discounts to Ask About</h3>
               </div>
               <p class="playbook-hint">Ask about EVERY one of these — agents won't offer them voluntarily:</p>
               <div class="playbook-section-body" id="pbDiscounts"></div>
@@ -387,15 +397,15 @@
       <!-- Battle Tab -->
       <section class="tab-content" id="battlePanel">
         <div class="battle-inactive" id="battleInactive">
-          <div class="battle-inactive-icon">🦈</div>
-          <p>Set up your profile and start a session first</p>
-          <button class="btn-secondary" id="goToSetup">Go to Setup</button>
+          <div class="battle-inactive-icon"></div>
+          <p>Your negotiation battle station is ready.<br>Set up your profile in <strong>Setup</strong> and hit <em>Start Session</em> to begin.</p>
+          <button class="btn-primary" id="goToSetup" style="max-width:200px;margin:0 auto;">Go to Setup →</button>
         </div>
 
         <div class="battle-active" id="battleActive" style="display: none">
           <!-- Shark Tip -->
           <div class="shark-tip" id="sharkTip">
-            <span class="shark-tip-icon">🦈</span>
+            <span class="shark-tip-icon"></span>
             <span class="shark-tip-text"
               >Be polite but firm. Set the tone early and mention your clean
               record.</span
@@ -405,17 +415,25 @@
           <!-- Call Listener (Live Transcription) -->
           <div class="section-card call-listener-card">
             <div class="call-listener-header">
-              <h3 class="section-title">🎙️ Call Listener</h3>
-              <button class="btn-mic" id="toggleMic">
-                <span class="mic-icon" id="micIcon">🎙️</span>
-                <span class="mic-label" id="micLabel">Start Listening</span>
-              </button>
+              <h3 class="section-title"> Call Listener</h3>
+              <div class="call-listener-btns">
+                <button class="btn-mic" id="toggleMic">
+                  <span class="mic-icon" id="micIcon"></span>
+                  <span class="mic-label" id="micLabel">Start Listening</span>
+                </button>
+                <button class="btn-pause" id="pauseMic" style="display:none"> Pause</button>
+              </div>
+            </div>
+
+            <!-- Volume Meter -->
+            <div class="volume-meter-track" id="volumeMeterTrack" style="display:none">
+              <div class="volume-meter-bar" id="volumeMeterBar"></div>
             </div>
 
             <!-- Recording Indicator -->
             <div class="recording-indicator" id="recordingIndicator" style="display: none">
               <span class="recording-dot"></span>
-              <span class="recording-text">Listening... put phone on speaker</span>
+              <span class="recording-text" id="recordingText">Listening... put phone on speaker</span>
               <div class="voice-bars" id="voiceBars">
                 <span class="voice-bar"></span>
                 <span class="voice-bar"></span>
@@ -425,24 +443,31 @@
               </div>
             </div>
 
+            <!-- Auto-Turn Legend -->
+            <div class="turn-legend" id="turnLegend" style="display:none">
+              <span class="legend-item"><span class="legend-dot agent"></span>Agent (auto-detected)</span>
+              <span class="legend-item"><span class="legend-dot me"></span>You (auto-detected)</span>
+              <span class="legend-item">↔ flip if wrong</span>
+            </div>
+
             <!-- Live Transcript -->
             <div class="transcript-area" id="transcriptArea" style="display: none">
               <div class="transcript-scroll" id="transcriptScroll">
-                <!-- Transcript chunks will be added dynamically -->
+                <!-- Transcript chunks added dynamically -->
               </div>
 
-              <!-- Tag Buttons -->
+              <!-- Low-confidence tag buttons (only shown for  chunks) -->
               <div class="tag-buttons" id="tagButtons" style="display: none">
-                <span class="tag-hint">Who said that?</span>
-                <button class="btn-tag btn-tag-agent" id="tagAgent">🏢 Agent</button>
-                <button class="btn-tag btn-tag-me" id="tagMe">🙋 Me</button>
+                <span class="tag-hint"> Uncertain — who said that?</span>
+                <button class="btn-tag btn-tag-agent" id="tagAgent"> Agent</button>
+                <button class="btn-tag btn-tag-me" id="tagMe"> Me</button>
               </div>
             </div>
 
             <!-- Transcript Controls -->
             <div class="transcript-controls" id="transcriptControls" style="display: none">
-              <button class="btn-small" id="exportTranscript">📥 Export Transcript</button>
-              <button class="btn-small" id="clearTranscript">🗑️ Clear</button>
+              <button class="btn-small" id="exportTranscript"> Export</button>
+              <button class="btn-small" id="clearTranscript">️ Clear</button>
               <span class="transcript-count" id="transcriptCount">0 segments</span>
             </div>
           </div>
@@ -454,7 +479,7 @@
 
           <!-- Agent Message Input -->
           <div class="section-card agent-input-card">
-            <h3 class="section-title">💬 Agent's Message</h3>
+            <h3 class="section-title"> Agent's Message</h3>
             <textarea
               id="agentMessageInput"
               class="input-textarea"
@@ -462,18 +487,18 @@
               rows="3"
             ></textarea>
             <button class="btn-accent" id="processAgentMsg">
-              🔍 Analyze & Counter
+               Analyze & Counter
             </button>
 
             <!-- Quick-Type Shortcuts -->
             <div class="quick-type-bar">
               <span class="quick-type-label">Quick:</span>
-              <button class="btn-quick" data-quick="offered" id="qOffered">💰 They offered $___</button>
-              <button class="btn-quick" data-quick="no" id="qNo">🚫 They said no</button>
-              <button class="btn-quick" data-quick="best" id="qBest">🤷 "Best rate"</button>
-              <button class="btn-quick" data-quick="hold" id="qHold">⏳ Put on hold</button>
-              <button class="btn-quick" data-quick="transfer" id="qTransfer">📞 Transferred me</button>
-              <button class="btn-quick" data-quick="coverage" id="qCoverage">⚠️ Wants to reduce coverage</button>
+              <button class="btn-quick" data-quick="offered" id="qOffered"> They offered $___</button>
+              <button class="btn-quick" data-quick="no" id="qNo"> They said no</button>
+              <button class="btn-quick" data-quick="best" id="qBest"> "Best rate"</button>
+              <button class="btn-quick" data-quick="hold" id="qHold"> Put on hold</button>
+              <button class="btn-quick" data-quick="transfer" id="qTransfer"> Transferred me</button>
+              <button class="btn-quick" data-quick="coverage" id="qCoverage"> Wants to reduce coverage</button>
             </div>
           </div>
 
@@ -488,7 +513,10 @@
 
           <!-- Suggested Responses -->
           <div class="responses-section" id="responsesSection">
-            <h3 class="section-title">🗡️ Suggested Responses</h3>
+            <div class="responses-header">
+              <h3 class="section-title"> Suggested Responses</h3>
+              <span class="keyboard-hint">Press <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> to copy</span>
+            </div>
             <div class="responses-list" id="responsesList">
               <!-- Populated dynamically -->
             </div>
@@ -496,17 +524,39 @@
 
           <!-- Offer Evaluation -->
           <div class="offer-eval" id="offerEval" style="display: none">
-            <h3 class="section-title">📊 Deal Evaluation</h3>
+            <h3 class="section-title"> Deal Evaluation</h3>
             <div class="deal-score" id="dealScore"></div>
+
+            <!-- Accept Deal Banner -->
+            <div class="accept-deal-banner" id="acceptDealBanner" style="display:none">
+              <div class="accept-deal-text">
+                <span class="accept-deal-icon"></span>
+                <div>
+                  <strong>Happy with this deal?</strong>
+                  <p>Lock it in and record your win.</p>
+                </div>
+              </div>
+              <button class="btn-accept-deal" id="acceptDealBtn"> Accept This Deal</button>
+            </div>
+          </div>
+
+          <!-- AI Error State -->
+          <div class="ai-error-card" id="aiErrorCard" style="display:none">
+            <span class="ai-error-icon"></span>
+            <div class="ai-error-body">
+              <strong>AI Unavailable</strong>
+              <p>Can't reach Gemini. Check your worker URL in Setup or your internet connection. Falling back to built-in tactics.</p>
+            </div>
+            <button class="btn-small" id="retryAiBtn">↺ Retry</button>
           </div>
 
           <!-- Quick Actions -->
           <div class="quick-actions">
-            <button class="btn-small" id="advancePhase">Next Phase ➡️</button>
+            <button class="btn-small" id="advancePhase">Next Phase </button>
             <button class="btn-small" id="getDiscounts">
-              💡 Show Discounts
+               Show Discounts
             </button>
-            <button class="btn-small" id="getRegulations">⚖️ My Rights</button>
+            <button class="btn-small" id="getRegulations"> My Rights</button>
           </div>
         </div>
 
@@ -514,8 +564,8 @@
         <div class="modal" id="discountsModal" style="display: none">
           <div class="modal-content">
             <div class="modal-header">
-              <h3>💡 Available Discounts</h3>
-              <button class="modal-close" id="closeDiscounts">✕</button>
+              <h3> Available Discounts</h3>
+              <button class="modal-close" id="closeDiscounts"></button>
             </div>
             <div class="modal-body" id="discountsList"></div>
           </div>
@@ -525,8 +575,8 @@
         <div class="modal" id="regulationsModal" style="display: none">
           <div class="modal-content">
             <div class="modal-header">
-              <h3>⚖️ Your Rights</h3>
-              <button class="modal-close" id="closeRegulations">✕</button>
+              <h3> Your Rights</h3>
+              <button class="modal-close" id="closeRegulations"></button>
             </div>
             <div class="modal-body" id="regulationsInfo"></div>
           </div>
@@ -536,7 +586,7 @@
       <!-- Scoreboard Tab -->
       <section class="tab-content" id="scoreboardPanel">
         <div class="scoreboard-inactive" id="scoreboardInactive">
-          <div class="scoreboard-empty-icon">📊</div>
+          <div class="scoreboard-empty-icon"></div>
           <p>Start a negotiation to track your savings</p>
         </div>
 
@@ -571,15 +621,15 @@
           </div>
 
           <div class="offer-history" id="offerHistory">
-            <h3 class="section-title">📈 Offer History</h3>
+            <h3 class="section-title"> Offer History</h3>
             <div class="offer-list" id="offerList"></div>
           </div>
 
           <div class="coverage-check" id="coverageCheck">
-            <h3 class="section-title">🛡️ Coverage Status</h3>
+            <h3 class="section-title"> Coverage Status</h3>
             <div class="coverage-status" id="coverageStatus">
               <div class="coverage-safe">
-                ✅ All required coverage maintained
+                 All required coverage maintained
               </div>
             </div>
           </div>

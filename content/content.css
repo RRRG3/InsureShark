@@ -1,4 +1,4 @@
-/* InsureShark 🦈 — Content Script Styles */
+/* InsureShark  — Content Script Styles */
 
 #insureshark-float {
   position: fixed;
@@ -26,6 +26,26 @@
 }
 
 @keyframes sharkPulse {
-  0%, 100% { box-shadow: 0 4px 20px rgba(255, 23, 68, 0.4); }
-  50% { box-shadow: 0 4px 30px rgba(255, 23, 68, 0.7); }
+  0%,
+  100% {
+    box-shadow: 0 4px 20px rgba(255, 23, 68, 0.4);
+  }
+  50% {
+    box-shadow: 0 4px 30px rgba(255, 23, 68, 0.7);
+  }
+}
+
+/* Pulse class triggered on chat detection */
+#insureshark-float.pulse {
+  animation: sharkPulseRapid 0.4s ease 6;
+}
+
+@keyframes sharkPulseRapid {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.25);
+  }
 }

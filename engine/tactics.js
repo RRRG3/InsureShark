@@ -1,5 +1,5 @@
 /**
- * InsureShark 🦈 — Tactics Library
+ * InsureShark  — Tactics Library
  * 12 hardball negotiation tactics with response templates
  * Each tactic has: opening, follow-ups, counter-objections, and escalation triggers
  */
@@ -37,7 +37,7 @@ const TACTICS = {
   LOYALTY_PLAY: {
     id: "loyalty_play",
     name: "The Loyalty Play",
-    icon: "🤝",
+    icon: "",
     intensity: 5,
     phase: ["OPENING", "PRESSURE"],
     description: "Leverage years of loyalty and clean record",
@@ -66,7 +66,7 @@ const TACTICS = {
   CANCELLATION_BLUFF: {
     id: "cancellation_bluff",
     name: "The Cancellation Threat",
-    icon: "💀",
+    icon: "",
     intensity: 9,
     phase: ["PRESSURE", "ESCALATION"],
     description: "Threaten to cancel and switch — forces retention offers",
@@ -95,7 +95,7 @@ const TACTICS = {
   RETENTION_TRANSFER: {
     id: "retention_transfer",
     name: "Retention Department",
-    icon: "📞",
+    icon: "",
     intensity: 8,
     phase: ["ESCALATION"],
     description: "Request transfer to retention team who have deeper discounts",
@@ -124,7 +124,7 @@ const TACTICS = {
   SUPERVISOR_ESCALATION: {
     id: "supervisor_escalation",
     name: "Supervisor Escalation",
-    icon: "⬆️",
+    icon: "",
     intensity: 8,
     phase: ["ESCALATION"],
     description:
@@ -154,7 +154,7 @@ const TACTICS = {
   REGULATORY_CARD: {
     id: "regulatory_card",
     name: "The Regulatory Card",
-    icon: "⚖️",
+    icon: "",
     intensity: 9,
     phase: ["ESCALATION"],
     description: "Cite state insurance regulations and consumer rights",
@@ -183,7 +183,7 @@ const TACTICS = {
   BUNDLE_PROBE: {
     id: "bundle_probe",
     name: "The Bundle Probe",
-    icon: "📦",
+    icon: "",
     intensity: 4,
     phase: ["INFORMATION", "PRESSURE"],
     description: "Uncover hidden bundling and multi-policy discounts",
@@ -212,7 +212,7 @@ const TACTICS = {
   DEDUCTIBLE_TRADE: {
     id: "deductible_trade",
     name: "The Deductible Trade",
-    icon: "🔄",
+    icon: "",
     intensity: 3,
     phase: ["PRESSURE", "CLOSE"],
     description:
@@ -242,7 +242,7 @@ const TACTICS = {
   GOOD_DRIVER: {
     id: "good_driver",
     name: "The Safe Driver Card",
-    icon: "🏆",
+    icon: "",
     intensity: 4,
     phase: ["OPENING", "INFORMATION"],
     description:
@@ -272,7 +272,7 @@ const TACTICS = {
   ANNUAL_PAYMENT: {
     id: "annual_payment",
     name: "Annual Payment Discount",
-    icon: "💳",
+    icon: "",
     intensity: 2,
     phase: ["INFORMATION", "CLOSE"],
     description: "Switch to annual payment for additional savings",
@@ -299,7 +299,7 @@ const TACTICS = {
   SILENCE_PRESSURE: {
     id: "silence_pressure",
     name: "The Strategic Pause",
-    icon: "🤫",
+    icon: "",
     intensity: 6,
     phase: ["PRESSURE", "ESCALATION"],
     description:
@@ -329,7 +329,7 @@ const TACTICS = {
   FINAL_OFFER: {
     id: "final_offer",
     name: "The Final Offer",
-    icon: "🔨",
+    icon: "",
     intensity: 10,
     phase: ["CLOSE"],
     description: "Lock in the deal with final ultimatum",

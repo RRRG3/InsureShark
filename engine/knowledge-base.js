@@ -1,5 +1,5 @@
 /**
- * InsureShark 🦈 — Knowledge Base
+ * InsureShark  — Knowledge Base
  * Insurance data, regulations, discounts, competitor info
  */
 
