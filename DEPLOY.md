@@ -12,8 +12,16 @@ wrangler login
 ```bash
 cd /path/to/InsureShark/worker
 wrangler secret put GEMINI_API_KEY
+wrangler secret put WORKER_AUTH_TOKEN
 # Enter your Gemini API key when prompted
 # Get one free at: https://aistudio.google.com/apikey
+```
+
+Set allowed extension origin(s) in `worker/wrangler.toml`:
+
+```toml
+[vars]
+ALLOWED_ORIGINS = "chrome-extension://YOUR_EXTENSION_ID"
 ```
 
 ## Step 3: Deploy the worker
@@ -39,6 +47,8 @@ this.workerUrl = "https://insureshark-api.insureshark.workers.dev";
 // After (use YOUR URL from Step 3):
 this.workerUrl = "https://insureshark-api.<your-account>.workers.dev";
 ```
+
+Then open InsureShark Setup and paste the same `WORKER_AUTH_TOKEN` value into **Worker Auth Token**.
 
 ## Step 5: Reload the extension in Chrome
 

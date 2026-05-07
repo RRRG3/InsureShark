@@ -15,6 +15,14 @@ class GeminiClient {
     this.customerProfile = null;
     this.isReady = false;
     this._storageListener = null;
+    this.authToken = '';
+    this.maxHistoryItems = 20;
+    this.requestTimeoutMs = 12000;
+    this.maxRetries = 2;
+  }
+
+  setAuthToken(token) {
+    this.authToken = String(token || '').trim();
   }
 
   // Initialize with customer profile
@@ -53,7 +61,7 @@ class GeminiClient {
   }
 
   // Analyze an agent's message and generate counter-strategies
-  async analyze(agentMessage, negotiationPhase) {
+  async analyze(agentMessage, negotiationPhase, context = {}) {
     if (!this.isReady) {
       throw new Error('AI not initialized. Start a negotiation first.');
     }
@@ -65,16 +73,21 @@ class GeminiClient {
       role: 'user',
       parts: [{ text: userMsg }]
     });
+    this._trimHistory();
 
     try {
-      const response = await this.callWorker(this.conversationHistory);
+      const workerResponse = await this.callWorker(this.conversationHistory, context);
+      const response = workerResponse.text;
       this.conversationHistory.push({
         role: 'model',
         parts: [{ text: response }]
       });
+      this._trimHistory();
       // Dismiss any prior error
       window.dispatchEvent(new CustomEvent('insureshark-ai-ok'));
-      return this.parseResponse(response);
+      const parsed = this.parseResponse(response);
+      parsed._perf = workerResponse.perf || null;
+      return parsed;
     } catch (err) {
       // Notify UI of the failure
       window.dispatchEvent(new CustomEvent('insureshark-ai-error', { detail: err.message }));
@@ -93,10 +106,13 @@ I've been a customer for ${cp.yearsAsCustomer || cp.yearsCustomer || '5+'} years
 Respond in the JSON format specified.`;
 
     this.conversationHistory.push({ role: 'user', parts: [{ text: msg }] });
+    this._trimHistory();
 
     try {
-      const response = await this.callWorker(this.conversationHistory);
+      const workerResponse = await this.callWorker(this.conversationHistory, { taskType: 'opening' });
+      const response = workerResponse.text;
       this.conversationHistory.push({ role: 'model', parts: [{ text: response }] });
+      this._trimHistory();
       return this.parseResponse(response);
     } catch (err) {
       console.error('AI opening error:', err);
@@ -118,15 +134,19 @@ Give me: (1) A letter grade A-F for the negotiation outcome, (2) what I did well
 Respond in JSON: { "grade": "...", "didWell": "...", "improve": "...", "tip": "..." }`;
 
     try {
-      const response = await this.callWorker([{ role: 'user', parts: [{ text: msg }] }]);
-      return JSON.parse(response);
+      const workerResponse = await this.callWorker([{ role: 'user', parts: [{ text: msg }] }], { taskType: 'summary' });
+      return JSON.parse(workerResponse.text);
     } catch (err) {
       return null;
     }
   }
 
   // Call the Cloudflare Worker proxy
-  async callWorker(history) {
+  async callWorker(history, context = {}) {
+    if (!this.authToken) {
+      throw new Error('Missing worker auth token. Add it in Setup.');
+    }
+
     const body = {
       systemPrompt: this.systemPrompt,
       contents: history,
@@ -136,49 +156,102 @@ Respond in JSON: { "grade": "...", "didWell": "...", "improve": "...", "tip": ".
         topK: 40,
         maxOutputTokens: 2048,
         responseMimeType: 'application/json'
+      },
+      telemetry: {
+        requestId: context.requestId || null,
+        source: context.source || context.taskType || 'unknown',
+        timing: context.timing || null,
+        clientSentAt: Date.now()
       }
     };
 
-    const res = await fetch(`${this.workerUrl}/analyze`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    });
+    let lastError = null;
 
-    if (!res.ok) {
-      const errorData = await res.json().catch(() => ({}));
-      if (res.status === 429) throw new Error('Too many requests. Wait a moment and try again.');
-      if (res.status === 500 && errorData.error?.includes('not configured')) {
-        throw new Error('AI backend not configured. Deploy the Cloudflare Worker and set GEMINI_API_KEY.');
+    for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), this.requestTimeoutMs);
+
+      try {
+        const res = await fetch(`${this.workerUrl}/analyze`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${this.authToken}`
+          },
+          body: JSON.stringify(body),
+          signal: controller.signal
+        });
+
+        const responseData = await res.json().catch(() => ({}));
+        clearTimeout(timeoutId);
+
+        if (!res.ok) {
+          if (res.status === 401 || res.status === 403) {
+            throw new Error('Worker auth failed. Check your auth token.');
+          }
+          if (res.status === 429 && attempt < this.maxRetries) {
+            await this._sleep(350 * (attempt + 1));
+            continue;
+          }
+          if (res.status >= 500 && attempt < this.maxRetries) {
+            await this._sleep(350 * (attempt + 1));
+            continue;
+          }
+          if (res.status === 500 && responseData.error?.includes('not configured')) {
+            throw new Error('AI backend not configured. Deploy the Cloudflare Worker and set GEMINI_API_KEY and WORKER_AUTH_TOKEN.');
+          }
+          throw new Error(responseData.error || `Server error: ${res.status}`);
+        }
+
+        if (!responseData.result || typeof responseData.result !== 'string') {
+          throw new Error('Empty or invalid response from AI.');
+        }
+        return {
+          text: responseData.result,
+          perf: responseData.perf || null
+        };
+      } catch (error) {
+        clearTimeout(timeoutId);
+        lastError = error;
+
+        const timeoutLike = error?.name === 'AbortError';
+        const networkLike = /network|failed to fetch|fetch/i.test(String(error?.message || ''));
+        if ((timeoutLike || networkLike) && attempt < this.maxRetries) {
+          await this._sleep(350 * (attempt + 1));
+          continue;
+        }
+        throw error;
       }
-      throw new Error(errorData.error || `Server error: ${res.status}`);
     }
 
-    const data = await res.json();
-    if (!data.result) throw new Error('Empty response from AI.');
-    return data.result;
+    throw lastError || new Error('AI request failed.');
   }
 
   // Parse the JSON response from Gemini
   parseResponse(raw) {
     try {
-      const parsed = JSON.parse(raw);
+      const normalizedRaw = String(raw || '').replace(/```json|```/g, '').trim();
+      const parsed = JSON.parse(normalizedRaw);
+      this._assertValidSchema(parsed);
       return {
         agentTactic: parsed.agentTactic || 'Unknown Tactic',
         agentTacticExplain: parsed.agentTacticExplain || '',
-        threatLevel: parsed.threatLevel || 5,
-        responses: (parsed.responses || []).map(r => ({
+        threatLevel: Number(parsed.threatLevel) || 5,
+        responses: (parsed.responses || []).slice(0, 3).map(r => ({
           name: r.name || 'Counter',
           script: r.script || '',
-          intensity: r.intensity || 'firm',
-          effectiveness: r.effectiveness || 5
+          intensity: this._normalizeIntensity(r.intensity),
+          effectiveness: this._normalizeEffectiveness(r.effectiveness)
         })),
         nextMove: parsed.nextMove || '',
-        discountsToAsk: parsed.discountsToAsk || [],
+        discountsToAsk: Array.isArray(parsed.discountsToAsk) ? parsed.discountsToAsk.filter(Boolean).slice(0, 6) : [],
         insiderTip: parsed.insiderTip || '',
-        raw
+        raw: normalizedRaw
       };
     } catch (e) {
+      if (e.message?.includes('schema validation')) {
+        throw e;
+      }
       // Non-JSON response — wrap it
       return {
         agentTactic: 'AI Analysis',
@@ -204,7 +277,10 @@ Respond in JSON: { "grade": "...", "didWell": "...", "improve": "...", "tip": ".
 
   async healthCheck() {
     try {
-      const res = await fetch(`${this.workerUrl}/health`, { signal: AbortSignal.timeout(5000) });
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      const res = await fetch(`${this.workerUrl}/health`, { signal: controller.signal });
+      clearTimeout(timer);
       const data = await res.json();
       return data.status === 'ok';
     } catch {
@@ -215,6 +291,45 @@ Respond in JSON: { "grade": "...", "didWell": "...", "improve": "...", "tip": ".
   destroy() {
     if (this._storageListener) {
       chrome.storage.onChanged.removeListener(this._storageListener);
+    }
+  }
+
+  _trimHistory() {
+    if (this.conversationHistory.length <= this.maxHistoryItems) return;
+    this.conversationHistory = this.conversationHistory.slice(-this.maxHistoryItems);
+  }
+
+  _sleep(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+  }
+
+  _normalizeIntensity(intensity) {
+    return ['polite', 'firm', 'aggressive'].includes(intensity) ? intensity : 'firm';
+  }
+
+  _normalizeEffectiveness(score) {
+    const num = Number(score);
+    if (!Number.isFinite(num)) return 5;
+    return Math.max(1, Math.min(10, Math.round(num)));
+  }
+
+  _assertValidSchema(parsed) {
+    const hasBase =
+      parsed &&
+      typeof parsed === 'object' &&
+      typeof parsed.agentTactic === 'string' &&
+      Array.isArray(parsed.responses);
+
+    if (!hasBase) {
+      throw new Error('AI response schema validation failed.');
+    }
+
+    const validResponses = parsed.responses.filter(
+      r => r && typeof r.script === 'string' && typeof r.name === 'string'
+    );
+
+    if (validResponses.length === 0) {
+      throw new Error('AI response schema validation failed.');
     }
   }
 }

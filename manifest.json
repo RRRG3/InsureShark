@@ -8,10 +8,11 @@
     "sidePanel",
     "storage",
     "scripting",
+    "tabs",
     "alarms",
     "notifications"
   ],
-  "host_permissions": [
+  "optional_host_permissions": [
     "*://*.geico.com/*",
     "*://*.mercury.com/*",
     "*://*.progressive.com/*",
@@ -56,39 +57,6 @@
     },
     "default_title": "InsureShark  — Click to open negotiation panel"
   },
-  "content_scripts": [
-    {
-      "matches": [
-        "*://*.geico.com/*",
-        "*://*.mercury.com/*",
-        "*://*.progressive.com/*",
-        "*://*.statefarm.com/*",
-        "*://*.allstate.com/*",
-        "*://*.libertymutual.com/*",
-        "*://*.nationwide.com/*",
-        "*://*.usaa.com/*",
-        "*://*.farmers.com/*",
-        "*://*.travelers.com/*",
-        "*://*.esurance.com/*",
-        "*://*.lemonade.com/*",
-        "*://*.rootinsurance.com/*",
-        "*://*.hippo.com/*",
-        "*://*.metlife.com/*",
-        "*://*.aaa.com/*",
-        "*://*.csaa.com/*",
-        "*://*.hartford.com/*",
-        "*://*.amica.com/*",
-        "*://*.auto-owners.com/*",
-        "*://*.clearcover.com/*",
-        "*://*.dairylandinsurance.com/*",
-        "*://*.safeco.com/*"
-      ],
-      "js": ["content/content.js"],
-      "css": ["content/content.css"],
-      "run_at": "document_idle",
-      "all_frames": false
-    }
-  ],
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",

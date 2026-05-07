@@ -14,8 +14,6 @@
   let chatDetected = false;
   let observer = null;
   let observedMessages = new Set();
-  let retryCount = 0;
-  const MAX_RETRY = 3;
 
   // ===== Chat Widget Detection =====
   // Common chat widget selectors used by insurance companies
@@ -264,7 +262,13 @@
     // Filter out obviously system messages / timestamps
     if (/^(\d{1,2}:\d{2}|am|pm|today|yesterday)$/i.test(text)) return;
     observedMessages.add(text);
-    notifyBackground("AGENT_MESSAGE_DETECTED", { text });
+    notifyBackground("AGENT_MESSAGE_DETECTED", {
+      text,
+      source: "dom_observer",
+      timing: {
+        contentCapturedAt: Date.now()
+      }
+    });
   }
 
   /**

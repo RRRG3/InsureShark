@@ -1,37 +1,146 @@
 /**
  * InsureShark  — Background Service Worker
- * Coordinates messaging between content script and side panel
- *
- * FIX: Use chrome.storage.local as the message bus for side panel communication
- *      (direct sendMessage to side panel is unreliable; storage.onChanged is the correct pattern)
+ * Coordinates messaging between content script and side panel.
  */
 
-// Open side panel when extension icon is clicked
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+try { importScripts('../utils/relay-bus.js'); } catch (_) {}
 
-// Track active tab
 let activeTabId = null;
 
-// ===== Helper: Relay data to side panel via storage =====
-// The side panel listens to chrome.storage.onChanged — this is the reliable pattern
+const INSURANCE_HOST_PATTERNS = [
+  '*://*.geico.com/*',
+  '*://*.mercury.com/*',
+  '*://*.progressive.com/*',
+  '*://*.statefarm.com/*',
+  '*://*.allstate.com/*',
+  '*://*.libertymutual.com/*',
+  '*://*.nationwide.com/*',
+  '*://*.usaa.com/*',
+  '*://*.farmers.com/*',
+  '*://*.travelers.com/*',
+  '*://*.esurance.com/*',
+  '*://*.lemonade.com/*',
+  '*://*.rootinsurance.com/*',
+  '*://*.hippo.com/*',
+  '*://*.metlife.com/*',
+  '*://*.aaa.com/*',
+  '*://*.csaa.com/*',
+  '*://*.hartford.com/*',
+  '*://*.amica.com/*',
+  '*://*.auto-owners.com/*',
+  '*://*.ericinsurance.com/*',
+  '*://*.clearcover.com/*',
+  '*://*.dairylandinsurance.com/*',
+  '*://*.nycm.com/*',
+  '*://*.mapfre.com/*',
+  '*://*.safeco.com/*',
+  '*://*.21stcentury.com/*',
+  '*://*.bristolwest.com/*'
+];
+
 function relayToSidePanel(key, data) {
-  chrome.storage.local.set({ [key]: { ...data, _ts: Date.now() } });
+  const payload = globalThis.InsureSharkRelayBus?.makePayload
+    ? globalThis.InsureSharkRelayBus.makePayload(data)
+    : { ...data, _ts: Date.now() };
+  chrome.storage.local.set({ [key]: payload });
 }
 
-// Listen for messages from content scripts
+function getPatternForUrl(tabUrl) {
+  try {
+    const hostname = new URL(tabUrl).hostname.toLowerCase().replace(/^www\./, '');
+    for (const pattern of INSURANCE_HOST_PATTERNS) {
+      const domain = pattern.replace('*://*.', '').replace('/*', '').toLowerCase();
+      if (hostname === domain || hostname.endsWith(`.${domain}`)) {
+        return pattern;
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function injectContentAssets(tabId, sendResponse) {
+  chrome.tabs.sendMessage(tabId, { type: 'PING' }, (ping) => {
+    if (ping?.alive) {
+      sendResponse({ ok: true, alreadyInjected: true });
+      return;
+    }
+
+    chrome.scripting.insertCSS({ target: { tabId }, files: ['content/content.css'] }, () => {
+      chrome.scripting.executeScript({ target: { tabId }, files: ['content/content.js'] }, () => {
+        if (chrome.runtime.lastError) {
+          sendResponse({ ok: false, error: chrome.runtime.lastError.message || 'Failed to inject content script.' });
+          return;
+        }
+        sendResponse({ ok: true, injected: true });
+      });
+    });
+  });
+}
+
+function ensureContentScript(tab, promptUser, sendResponse) {
+  if (!tab?.id || !tab?.url) {
+    sendResponse({ ok: false, error: 'No active tab found.' });
+    return;
+  }
+
+  const pattern = getPatternForUrl(tab.url);
+  if (!pattern) {
+    sendResponse({ ok: false, error: 'This site is not in InsureShark\'s supported insurer list.' });
+    return;
+  }
+
+  chrome.permissions.contains({ origins: [pattern] }, (contains) => {
+    if (contains) {
+      injectContentAssets(tab.id, sendResponse);
+      return;
+    }
+
+    if (!promptUser) {
+      sendResponse({ ok: false, error: 'Site permission not granted. Click "Enable on this website" in Setup.' });
+      return;
+    }
+
+    chrome.permissions.request({ origins: [pattern] }, (granted) => {
+      if (!granted) {
+        sendResponse({ ok: false, error: 'Permission request was denied.' });
+        return;
+      }
+      injectContentAssets(tab.id, sendResponse);
+    });
+  });
+}
+
+function getSiteStatus(tab, sendResponse) {
+  if (!tab?.id || !tab?.url) {
+    sendResponse({ ok: false, enabled: false, supported: false, error: 'No active tab found.' });
+    return;
+  }
+  const pattern = getPatternForUrl(tab.url);
+  if (!pattern) {
+    sendResponse({ ok: true, enabled: false, supported: false, url: tab.url, pattern: null });
+    return;
+  }
+  chrome.permissions.contains({ origins: [pattern] }, (contains) => {
+    sendResponse({
+      ok: true,
+      enabled: Boolean(contains),
+      supported: true,
+      url: tab.url,
+      pattern
+    });
+  });
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   switch (message.type) {
-
     case 'CHAT_DETECTED':
-      console.log(' Chat widget detected on:', sender.tab?.url);
-      // Store the tab so we know where to paste responses
       if (sender.tab?.id) {
         activeTabId = sender.tab.id;
         chrome.storage.local.set({ activeTabId: sender.tab.id });
-        chrome.action.setBadgeText({ text: '', tabId: sender.tab.id });
-        chrome.action.setBadgeBackgroundColor({ color: '#FF1744', tabId: sender.tab.id });
       }
-      // Relay to side panel via storage
       relayToSidePanel('chatDetected', {
         url: sender.tab?.url,
         tabId: sender.tab?.id
@@ -39,66 +148,113 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       break;
 
     case 'AGENT_MESSAGE_DETECTED':
-      console.log(' Agent message:', message.text);
-      // Relay to side panel via storage bus
+      const inboundTiming = message.timing || {};
+      const relayNow = Date.now();
       relayToSidePanel('agentMessage', {
         text: message.text,
-        tabId: sender.tab?.id
+        tabId: sender.tab?.id,
+        source: message.source || 'content',
+        timing: {
+          ...inboundTiming,
+          backgroundReceivedAt: relayNow,
+          backgroundRelayedAt: relayNow
+        }
       });
       break;
 
     case 'OPEN_SIDE_PANEL':
-      // Content script wants to open the side panel
       if (sender.tab?.id) {
         chrome.sidePanel.open({ tabId: sender.tab.id }).catch(() => {});
       }
       break;
 
     case 'PASTE_RESPONSE':
-      // Side panel wants to paste a response into the active chat tab
       pasteToTab(message.text, message.tabId);
       break;
 
     case 'GET_ACTIVE_TAB':
-      // Side panel asking which tab the chat is on
       chrome.storage.local.get('activeTabId', (result) => {
         sendResponse({ tabId: result.activeTabId || null });
       });
-      return true; // keep message channel open for async response
+      return true;
 
-    case 'SESSION_STARTED':
-      console.log(' Negotiation session started');
-      chrome.storage.local.set({ sessionActive: true, sessionProfile: message.profile });
-      // Set badge on all tabs
+    case 'ENSURE_CONTENT_SCRIPT': {
+      const promptUser = Boolean(message.promptUser);
+      if (sender.tab?.id && sender.tab?.url) {
+        ensureContentScript(sender.tab, promptUser, sendResponse);
+        return true;
+      }
+
+      chrome.tabs.query({ active: true, lastFocusedWindow: true }, (tabs) => {
+        if (tabs?.[0]) {
+          ensureContentScript(tabs[0], promptUser, sendResponse);
+          return;
+        }
+        chrome.tabs.query({ active: true, currentWindow: true }, (fallbackTabs) => {
+          ensureContentScript(fallbackTabs?.[0], promptUser, sendResponse);
+        });
+      });
+      return true;
+    }
+    case 'GET_SITE_STATUS': {
+      chrome.tabs.query({ active: true, lastFocusedWindow: true }, (tabs) => {
+        if (tabs?.[0]) {
+          getSiteStatus(tabs[0], sendResponse);
+          return;
+        }
+        chrome.tabs.query({ active: true, currentWindow: true }, (fallbackTabs) => {
+          getSiteStatus(fallbackTabs?.[0], sendResponse);
+        });
+      });
+      return true;
+    }
+
+    case 'SESSION_STARTED': {
+      const sessionPayload = message.ephemeral
+        ? { sessionActive: true, sessionEphemeral: true }
+        : { sessionActive: true, sessionEphemeral: false, sessionProfile: message.profile };
+      chrome.storage.local.set(sessionPayload);
       chrome.action.setBadgeText({ text: '' });
       chrome.action.setBadgeBackgroundColor({ color: '#E8200E' });
       break;
+    }
 
     case 'SESSION_ENDED':
-      console.log(' Negotiation session ended');
-      chrome.storage.local.set({ sessionActive: false });
+      chrome.storage.local.set({ sessionActive: false, sessionEphemeral: false });
+      chrome.storage.local.remove('sessionProfile');
       chrome.action.setBadgeText({ text: '' });
       break;
 
     case 'SAVE_NEGOTIATION_RESULT':
-      // Record completed negotiation result in savings history
       saveNegotiationResult(message.result);
       break;
+
+    case 'SET_RENEWAL_ALARM': {
+      const { company, daysUntilRenewal } = message;
+      const reminderDays = Math.max(1, daysUntilRenewal - 30);
+      const delayMs = reminderDays * 24 * 60 * 60 * 1000;
+      chrome.alarms.create(`renewal-${company}`, {
+        when: Date.now() + delayMs
+      });
+      sendResponse({ set: true });
+      return true;
+    }
+
+    case 'CLEAR_RENEWAL_ALARM':
+      chrome.alarms.clear(`renewal-${message.company}`);
+      sendResponse({ cleared: true });
+      return true;
   }
 
   sendResponse({ received: true });
   return true;
 });
 
-/**
- * Paste text into the tab where chat is occurring
- */
 function pasteToTab(text, preferredTabId) {
   const tabId = preferredTabId || activeTabId;
   if (tabId) {
-    chrome.tabs.sendMessage(tabId, { type: 'PASTE_RESPONSE', text }, (response) => {
+    chrome.tabs.sendMessage(tabId, { type: 'PASTE_RESPONSE', text }, () => {
       if (chrome.runtime.lastError) {
-        // Tab may have navigated, try active tab
         chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
           if (tabs[0]) chrome.tabs.sendMessage(tabs[0].id, { type: 'PASTE_RESPONSE', text });
         });
@@ -111,9 +267,6 @@ function pasteToTab(text, preferredTabId) {
   }
 }
 
-/**
- * Save negotiation result to persistent savings history
- */
 function saveNegotiationResult(result) {
   chrome.storage.local.get('savingsHistory', (data) => {
     const history = data.savingsHistory || [];
@@ -122,14 +275,11 @@ function saveNegotiationResult(result) {
       date: new Date().toLocaleDateString(),
       timestamp: Date.now()
     });
-    // Keep last 50 negotiations
     const trimmed = history.slice(0, 50);
     chrome.storage.local.set({ savingsHistory: trimmed, totalNegotiations: trimmed.length });
-    console.log(' Savings result saved:', result);
   });
 }
 
-// ===== Renewal Alert via chrome.alarms =====
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name.startsWith('renewal-')) {
     const company = alarm.name.replace('renewal-', '');
@@ -144,35 +294,12 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   }
 });
 
-chrome.notifications.onButtonClicked.addListener((notificationId) => {
+chrome.notifications.onButtonClicked.addListener(() => {
   chrome.tabs.create({ url: chrome.runtime.getURL('sidepanel/sidepanel.html') });
 });
 
-// ===== Listen for alarm creation requests =====
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (message.type === 'SET_RENEWAL_ALARM') {
-    const { company, daysUntilRenewal } = message;
-    // Alert 30 days before
-    const reminderDays = Math.max(1, daysUntilRenewal - 30);
-    const delayMs = reminderDays * 24 * 60 * 60 * 1000;
-    chrome.alarms.create(`renewal-${company}`, {
-      when: Date.now() + delayMs
-    });
-    console.log(` Renewal alarm set for ${company} in ${reminderDays} days`);
-    sendResponse({ set: true });
-  }
-  if (message.type === 'CLEAR_RENEWAL_ALARM') {
-    chrome.alarms.clear(`renewal-${message.company}`);
-    sendResponse({ cleared: true });
-  }
-  return true;
-});
-
-// Handle extension install/update
 chrome.runtime.onInstalled.addListener((details) => {
   if (details.reason === 'install') {
-    console.log(' InsureShark installed! Ready to negotiate.');
-    // Initialize storage defaults
     chrome.storage.local.set({
       savingsHistory: [],
       totalNegotiations: 0,

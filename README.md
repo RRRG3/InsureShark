@@ -15,6 +15,7 @@ InsureShark is a Chrome Extension designed to empower consumers during car, home
 - **The Playbook:** Built-in scripts and tactics for opening the call, handling common objections, escalating to retention, and closing the deal.
 - **Deal Score & Evaluation:** Enter the offers you receive to get an objective score on whether you should push harder, wait, or accept the deal.
 - **Lifetime Savings Tracker:** Keep a running tally of your total annual savings across all your negotiations.
+- **Ephemeral Privacy Mode:** Run sessions without persisting conversation/transcript history.
 
 ## 🚀 Installation (Developer Mode)
 
@@ -22,7 +23,7 @@ To try InsureShark locally:
 
 1. Clone this repository:
    ```bash
-   git clone https://github.com/RRRG3/ARAMBHAM.git
+   git clone https://github.com/<your-username>/InsureShark.git
    ```
 2. Open Chrome and navigate to `chrome://extensions/`.
 3. Enable **Developer mode** (toggle in the top right corner).
@@ -39,6 +40,12 @@ InsureShark relies on a backend Cloudflare Worker proxy to securely interact wit
    ```js
    this.workerUrl = "https://YOUR-WORKER-URL.workers.dev";
    ```
+3. In the extension Setup tab, paste your Worker auth token in **Worker Auth Token**.
+4. Click **Enable on this website** on insurer sites to grant per-site access.
+
+Worker security requirements:
+- Set `WORKER_AUTH_TOKEN` as a Cloudflare secret.
+- Set `ALLOWED_ORIGINS` in `worker/wrangler.toml` to your extension origin (`chrome-extension://<extension-id>`).
 
 ## 🛠️ Tech Stack
 

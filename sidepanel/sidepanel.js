@@ -206,16 +206,47 @@ const PHASE_ORDER = ['OPENING', 'INFORMATION', 'PRESSURE', 'ESCALATION', 'CLOSE'
 let state = {
   currentPhase: 'OPENING',
   isActive: false,
+  siteEnabled: false,
   customerProfile: null,
   conversationHistory: [],
   offersReceived: [],
   tacticsUsed: [],
-  startTime: null
+  startTime: null,
+  privacy: { ephemeral: false },
+  aiConfig: { authToken: '' }
+};
+
+const LATENCY_TARGET_MS = 1500;
+const MAX_PERF_SAMPLES = 60;
+let analysisTaskSeq = 0;
+let latestQueuedTaskId = 0;
+let activeAnalysisTask = null;
+let pendingLatestTask = null;
+const perfStats = {
+  samples: [],
+  p95Ms: null
 };
 
 // ===== DOM HELPERS =====
 const $ = id => document.getElementById(id);
 const $$ = sel => document.querySelectorAll(sel);
+const UI = globalThis.InsureSharkUI || {};
+const escapeHtml = UI.escapeHtml || (value => String(value ?? ''));
+const safeText = UI.safeText || ((value, fallback = '') => {
+  const text = String(value ?? '').trim();
+  return text || fallback;
+});
+const setAiStatus = UI.setAiStatus || ((el, mode, label) => {
+  if (!el) return;
+  el.innerHTML = `<span class="ai-status-dot ${mode === 'offline' ? 'offline' : 'online'}"></span><span class="ai-status-text">${escapeHtml(label)}</span>`;
+});
+const makeBadge = UI.makeBadge || ((className, text) => {
+  const span = document.createElement('span');
+  span.className = `analysis-badge ${className}`.trim();
+  span.textContent = safeText(text);
+  return span;
+});
+const clearElement = UI.clearElement || (el => { if (el) el.innerHTML = ''; });
 
 // ===== INIT =====
 document.addEventListener('DOMContentLoaded', () => {
@@ -226,6 +257,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initCallListener();
   initModals();
   loadState();
+  refreshSiteStatus();
 
   // Listen for AI error/recovery events from gemini.js
   window.addEventListener('insureshark-ai-error', () => {
@@ -262,9 +294,157 @@ function initSetup() {
   // Dynamic coverage checklist based on insurance type
   $('insuranceType').addEventListener('change', updateCoverageChecklist);
   updateCoverageChecklist(); // populate initial
+
+  const enableSiteBtn = $('enableSiteAccess');
+  if (enableSiteBtn) {
+    enableSiteBtn.addEventListener('click', () => ensureSiteAccess(true));
+  }
+
+  const clearBtn = $('clearAllDataBtn');
+  if (clearBtn) {
+    clearBtn.addEventListener('click', clearAllData);
+  }
+
+  const privacyCheckbox = $('privacyEphemeral');
+  if (privacyCheckbox) {
+    privacyCheckbox.addEventListener('change', () => {
+      state.privacy.ephemeral = privacyCheckbox.checked;
+      saveState();
+    });
+  }
+
+  const authTokenInput = $('workerAuthToken');
+  if (authTokenInput) {
+    authTokenInput.addEventListener('change', () => {
+      state.aiConfig.authToken = authTokenInput.value.trim();
+      gemini.setAuthToken(state.aiConfig.authToken);
+      saveAiConfig();
+    });
+  }
+
+  loadAiConfig();
 }
 
-function startSession() {
+function loadAiConfig() {
+  if (typeof chrome === 'undefined' || !chrome.storage) return;
+  chrome.storage.local.get(['insureSharkAiConfig'], (data) => {
+    const config = data.insureSharkAiConfig || {};
+    state.aiConfig = {
+      authToken: safeText(config.authToken)
+    };
+    const authTokenInput = $('workerAuthToken');
+    if (authTokenInput) authTokenInput.value = state.aiConfig.authToken;
+    gemini.setAuthToken(state.aiConfig.authToken);
+  });
+}
+
+function saveAiConfig() {
+  if (typeof chrome === 'undefined' || !chrome.storage) return;
+  chrome.storage.local.set({
+    insureSharkAiConfig: {
+      authToken: state.aiConfig.authToken
+    }
+  });
+}
+
+function ensureSiteAccess(promptUser = false) {
+  return new Promise(resolve => {
+    if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) {
+      resolve(false);
+      return;
+    }
+
+    chrome.runtime.sendMessage({ type: 'ENSURE_CONTENT_SCRIPT', promptUser }, (response) => {
+      const ok = Boolean(response?.ok);
+      refreshSiteStatus();
+      const enableBtn = $('enableSiteAccess');
+      if (ok && enableBtn) enableBtn.classList.remove('pulse');
+      if (promptUser) {
+        if (ok) {
+          alert('InsureShark is now enabled for this site.');
+        } else {
+          alert(response?.error || 'Unable to enable this site. Open a supported insurer page and try again.');
+        }
+      }
+      resolve(ok);
+    });
+  });
+}
+
+function refreshSiteStatus() {
+  return new Promise(resolve => {
+    if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) {
+      state.siteEnabled = false;
+      updateUI();
+      resolve(false);
+      return;
+    }
+
+    chrome.runtime.sendMessage({ type: 'GET_SITE_STATUS' }, (response) => {
+      state.siteEnabled = Boolean(response?.enabled);
+      updateUI();
+      resolve(state.siteEnabled);
+    });
+  });
+}
+
+function clearAllData() {
+  if (!confirm('Clear all saved InsureShark data (session history, savings history, and AI config)?')) return;
+
+  const resetState = {
+    currentPhase: 'OPENING',
+    isActive: false,
+    customerProfile: null,
+    conversationHistory: [],
+    offersReceived: [],
+    tacticsUsed: [],
+    startTime: null,
+    geminiActive: false,
+    privacy: { ephemeral: false },
+    aiConfig: { authToken: '' }
+  };
+  state = { ...state, ...resetState };
+  resetAnalysisPipeline();
+
+  if (typeof chrome !== 'undefined' && chrome.storage) {
+    chrome.storage.local.remove([
+      'sharkState',
+      'savingsHistory',
+      'totalSaved',
+      'totalNegotiations',
+      'activeTabId',
+      'sessionProfile',
+      'sessionActive',
+      'sessionEphemeral',
+      'agentMessage',
+      'chatDetected',
+      'insureSharkAiConfig'
+    ], () => {
+      localStorage.removeItem('sharkState');
+      const authTokenInput = $('workerAuthToken');
+      if (authTokenInput) authTokenInput.value = '';
+      const privacyCheckbox = $('privacyEphemeral');
+      if (privacyCheckbox) privacyCheckbox.checked = false;
+      gemini.setAuthToken('');
+      updateUI();
+      loadSavingsHistory();
+      alert('Saved data cleared.');
+    });
+    return;
+  }
+
+  localStorage.removeItem('sharkState');
+  const authTokenInput = $('workerAuthToken');
+  if (authTokenInput) authTokenInput.value = '';
+  const privacyCheckbox = $('privacyEphemeral');
+  if (privacyCheckbox) privacyCheckbox.checked = false;
+  gemini.setAuthToken('');
+  updateUI();
+  loadSavingsHistory();
+  alert('Saved data cleared.');
+}
+
+async function startSession() {
   const profile = {
     company: $('companySelect').value,
     currentPremium: parseFloat($('currentPremium').value) || 0,
@@ -308,14 +488,42 @@ function startSession() {
   state.offersReceived = [];
   state.tacticsUsed = [];
   state.startTime = Date.now();
+  state.runtimePerf = null;
+  perfStats.samples = [];
+  perfStats.p95Ms = null;
+  resetAnalysisPipeline();
+  state.privacy.ephemeral = Boolean($('privacyEphemeral')?.checked);
+  state.aiConfig.authToken = $('workerAuthToken')?.value.trim() || '';
+  gemini.setAuthToken(state.aiConfig.authToken);
+  saveAiConfig();
+
+  const hasSiteAccess = await ensureSiteAccess(false);
+  if (!hasSiteAccess) {
+    const enableBtn = $('enableSiteAccess');
+    if (enableBtn) enableBtn.classList.add('pulse');
+  }
 
   // Initialize Gemini AI automatically (API key is on the server)
-  gemini.init(profile);
-  state.geminiActive = true;
-  $('aiStatus').innerHTML = '<span class="ai-status-dot online"></span><span class="ai-status-text"> Gemini AI active — analyzing in real-time</span>';
+  const aiStatusEl = $('aiStatus');
+  if (!state.aiConfig.authToken) {
+    state.geminiActive = false;
+    setAiStatus(aiStatusEl, 'offline', 'AI offline — add your worker auth token in Setup');
+  } else {
+    gemini.init(profile);
+    state.geminiActive = true;
+    setAiStatus(aiStatusEl, 'online', 'Gemini AI active — analyzing in real-time');
+  }
 
   updateUI();
   saveState();
+
+  if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+    chrome.runtime.sendMessage({
+      type: 'SESSION_STARTED',
+      profile: state.privacy.ephemeral ? { insuranceType: profile.insuranceType, company: profile.company } : profile,
+      ephemeral: state.privacy.ephemeral
+    });
+  }
 
   // Switch to Battle tab
   $$('.tab').forEach(t => t.classList.remove('active'));
@@ -431,9 +639,20 @@ function updateCoverageChecklist() {
   const type = $('insuranceType').value || 'auto';
   const options = COVERAGE_OPTIONS[type] || COVERAGE_OPTIONS.auto;
   const container = $('coverageChecklist');
-  container.innerHTML = options.map(opt =>
-    `<label class="checkbox-item"><input type="checkbox" value="${opt.value}" ${opt.checked ? 'checked' : ''} /> ${opt.label}</label>`
-  ).join('');
+  clearElement(container);
+  options.forEach(opt => {
+    const label = document.createElement('label');
+    label.className = 'checkbox-item';
+
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.value = opt.value;
+    input.checked = Boolean(opt.checked);
+
+    label.appendChild(input);
+    label.appendChild(document.createTextNode(` ${opt.label}`));
+    container.appendChild(label);
+  });
 }
 
 function getRequiredCoverage() {
@@ -459,11 +678,15 @@ function initBattle() {
   const retryBtn = $('retryAiBtn');
   if (retryBtn) retryBtn.addEventListener('click', () => {
     hideAiError();
+    if (!state.aiConfig.authToken) {
+      state.geminiActive = false;
+      setAiStatus($('aiStatus'), 'offline', 'AI offline — add your worker auth token in Setup');
+      return;
+    }
     if (state.customerProfile) {
       gemini.init(state.customerProfile);
       state.geminiActive = true;
-      const aiStatus = $('aiStatus');
-      if (aiStatus) aiStatus.innerHTML = '<span class="ai-status-dot online"></span><span class="ai-status-text"> Gemini AI reconnecting…</span>';
+      setAiStatus($('aiStatus'), 'online', 'Gemini AI reconnecting...');
     }
   });
 
@@ -856,7 +1079,11 @@ function onSpeechResult(event) {
   // ── AUTO-ANALYZE AGENT TURNS ──────────────────────────────
   if (speaker.tag === 'agent' && state.isActive) {
     $('agentMessageInput').value = chunk.text;
-    processAgentMessage();
+    processAgentMessage({
+      message: chunk.text,
+      source: 'voice_auto',
+      timing: { voiceDetectedAt: Date.now() }
+    });
     stopReadAloud(); // Stop any previous readback
 
     const autoLabel = document.createElement('span');
@@ -942,8 +1169,11 @@ function classifySpeaker(text) {
 
 // Highlight $ amounts in transcript text
 function highlightOffers(text) {
-  return text.replace(/(\$\s*[\d,]+(?:\.\d{0,2})?)/g,
-    '<strong class="chunk-offer-highlight">$1</strong>');
+  const escaped = escapeHtml(text);
+  return escaped.replace(
+    /(\$\s*[\d,]+(?:\.\d{0,2})?)/g,
+    '<strong class="chunk-offer-highlight">$1</strong>'
+  );
 }
 
 // Flip a wrongly-tagged chunk
@@ -962,7 +1192,11 @@ function flipChunk(id) {
 
   if (chunk.tag === 'agent' && state.isActive) {
     $('agentMessageInput').value = chunk.text;
-    processAgentMessage();
+    processAgentMessage({
+      message: chunk.text,
+      source: 'voice_retag',
+      timing: { voiceDetectedAt: Date.now() }
+    });
   }
 }
 
@@ -985,7 +1219,11 @@ function tagLastChunk(tag) {
 
   if (tag === 'agent' && state.isActive) {
     $('agentMessageInput').value = targetChunk.text;
-    processAgentMessage();
+    processAgentMessage({
+      message: targetChunk.text,
+      source: 'voice_manual_tag',
+      timing: { voiceDetectedAt: Date.now() }
+    });
   }
 }
 
@@ -1065,7 +1303,7 @@ function handleQuickType(type) {
     const start = input.value.indexOf('____');
     if (start > -1) input.setSelectionRange(start, start + 4);
   } else {
-    processAgentMessage();
+    processAgentMessage({ source: 'quick_type' });
   }
 }
 
@@ -1099,6 +1337,14 @@ function generatePlaybook() {
   const vars = getTemplateVars();
   const type = cp.insuranceType || 'auto';
   const typeLabel = getInsuranceTypeLabel(type);
+  const safeCp = {
+    currentPremium: escapeHtml(cp.currentPremium),
+    targetRate: escapeHtml(cp.targetRate),
+    competitor: escapeHtml(cp.competitor),
+    competitorRate: escapeHtml(cp.competitorRate),
+    yearsAsCustomer: escapeHtml(cp.yearsAsCustomer),
+    claimsCount: escapeHtml(cp.claimsCount)
+  };
 
   // Show playbook active view
   $('playbookInactive').style.display = 'none';
@@ -1109,19 +1355,19 @@ function generatePlaybook() {
     <div class="playbook-profile-grid">
       <div class="playbook-profile-item">
         <div class="playbook-profile-label">Current Premium</div>
-        <div class="playbook-profile-value highlight">$${cp.currentPremium}/mo</div>
+        <div class="playbook-profile-value highlight">$${safeCp.currentPremium}/mo</div>
       </div>
       <div class="playbook-profile-item">
         <div class="playbook-profile-label">Your Target</div>
-        <div class="playbook-profile-value target">$${cp.targetRate}/mo</div>
+        <div class="playbook-profile-value target">$${safeCp.targetRate}/mo</div>
       </div>
       <div class="playbook-profile-item">
         <div class="playbook-profile-label">Competitor Quote</div>
-        <div class="playbook-profile-value">${cp.competitor}: $${cp.competitorRate}/mo</div>
+        <div class="playbook-profile-value">${safeCp.competitor}: $${safeCp.competitorRate}/mo</div>
       </div>
       <div class="playbook-profile-item">
         <div class="playbook-profile-label">Your Leverage</div>
-        <div class="playbook-profile-value">${cp.yearsAsCustomer}yr · ${cp.claimsCount} claims</div>
+        <div class="playbook-profile-value">${safeCp.yearsAsCustomer}yr · ${safeCp.claimsCount} claims</div>
       </div>
     </div>
   `;
@@ -1174,18 +1420,20 @@ function generatePlaybook() {
   const discounts = INSURANCE_DISCOUNTS[type] || INSURANCE_DISCOUNTS.auto;
   $('pbDiscounts').innerHTML = discounts.map(d =>
     `<div class="playbook-discount-item">
-      <span class="playbook-discount-name"> ${d.name}</span>
-      <span class="playbook-discount-savings">${d.avgSavings}</span>
+      <span class="playbook-discount-name"> ${escapeHtml(d.name)}</span>
+      <span class="playbook-discount-savings">${escapeHtml(d.avgSavings)}</span>
     </div>`
   ).join('');
 }
 
 function makeScriptBlock(label, text) {
+  const safeLabel = escapeHtml(label);
+  const safeScript = escapeHtml(text);
   return `
     <div class="playbook-script-block">
       <button class="playbook-script-copy">Copy</button>
-      <div class="playbook-script-label">${label}</div>
-      <div class="playbook-script-text">${text}</div>
+      <div class="playbook-script-label">${safeLabel}</div>
+      <div class="playbook-script-text">${safeScript}</div>
     </div>
   `;
 }
@@ -1264,70 +1512,268 @@ function getInsuranceTypeLabel(type) {
   return labels[type] || 'insurance';
 }
 
-async function processAgentMessage() {
-  const message = $('agentMessageInput').value.trim();
+function processAgentMessage(options = {}) {
+  const input = $('agentMessageInput');
+  const opts = typeof options === 'string' ? { message: options } : options;
+  const message = safeText(opts.message ?? input?.value).trim();
   if (!message) return;
 
-  // Record in history
-  state.conversationHistory.push({ role: 'agent', message, timestamp: Date.now(), phase: state.currentPhase });
-
-  // If Gemini AI is active, use real intelligence
-  if (state.geminiActive && gemini.isReady) {
-    await processWithGemini(message);
-  } else {
-    // Fallback: old template-based analysis
-    const analysis = analyzeMessage(message);
-    showAnalysis(analysis);
-    const responses = generateResponses(analysis);
-    renderResponses(responses);
-
-    if (analysis.containsOffer) {
-      state.offersReceived.push({ amount: analysis.offerAmount, message, timestamp: Date.now(), phase: state.currentPhase });
-      const evaluation = evaluateDeal(analysis.offerAmount);
-      showDealEval(evaluation);
-      updateScoreboard();
-    }
-
-    updateSharkTip(analysis);
-
-    if (analysis.shouldAdvance) {
-      $('advancePhase').style.animation = 'glow 1s infinite';
-    }
+  if (opts.clearInput !== false && input) {
+    input.value = '';
   }
 
-  // Clear input
-  $('agentMessageInput').value = '';
+  const source = safeText(opts.source, opts.message ? 'programmatic' : 'manual');
+  const task = {
+    id: ++analysisTaskSeq,
+    message,
+    source,
+    timing: buildTimingContext(source, opts.timing),
+    enqueuedAt: Date.now(),
+    localPrepared: false,
+    localAnalysis: null,
+    latencyRecorded: false
+  };
+
+  latestQueuedTaskId = task.id;
+  enqueueAnalysisTask(task);
   saveState();
 }
 
-async function processWithGemini(message) {
-  // Show loading state
-  const list = $('responsesList');
-  list.innerHTML = '<div class="ai-loading"><div class="ai-loading-dots"><span></span><span></span><span></span></div><span class="ai-loading-text"> Gemini is analyzing the agent\'s tactic...</span></div>';
+function buildTimingContext(source, timing = {}) {
+  const toMillis = value => {
+    const num = Number(value);
+    return Number.isFinite(num) ? num : null;
+  };
 
-  // Show AI badge in analysis
+  const now = Date.now();
+  return {
+    source,
+    contentCapturedAt: toMillis(timing?.contentCapturedAt),
+    backgroundReceivedAt: toMillis(timing?.backgroundReceivedAt),
+    backgroundRelayedAt: toMillis(timing?.backgroundRelayedAt),
+    relayStoredAt: toMillis(timing?._ts),
+    sidepanelReceivedAt: toMillis(timing?.sidepanelReceivedAt) || now,
+    manualInputAt: source === 'manual' ? now : toMillis(timing?.manualInputAt),
+    voiceDetectedAt: toMillis(timing?.voiceDetectedAt)
+  };
+}
+
+function enqueueAnalysisTask(task) {
+  const queuedBehindActive = Boolean(activeAnalysisTask);
+  primeLocalFallback(task, { queued: queuedBehindActive });
+
+  if (queuedBehindActive) {
+    pendingLatestTask = task; // latest-message wins
+    return;
+  }
+
+  runAnalysisTask(task).catch(err => {
+    console.error('Analysis task failed:', err);
+  });
+}
+
+function resetAnalysisPipeline() {
+  activeAnalysisTask = null;
+  pendingLatestTask = null;
+  latestQueuedTaskId = 0;
+}
+
+async function runAnalysisTask(task) {
+  activeAnalysisTask = task;
+  task.startedAt = Date.now();
+  primeLocalFallback(task, { queued: false });
+
+  try {
+    if (state.geminiActive && gemini.isReady) {
+      await processWithGemini(task);
+    }
+  } finally {
+    if (!task.latencyRecorded) {
+      recordLatencySample(task, null, false);
+    }
+
+    activeAnalysisTask = null;
+    const nextTask = pendingLatestTask;
+    pendingLatestTask = null;
+    if (nextTask) {
+      runAnalysisTask(nextTask).catch(err => {
+        console.error('Queued analysis task failed:', err);
+      });
+    }
+    saveState();
+  }
+}
+
+function primeLocalFallback(task, { queued = false } = {}) {
+  if (task.localPrepared) return;
+  task.localPrepared = true;
+  task.localQueued = queued;
+
+  state.conversationHistory.push({
+    role: 'agent',
+    message: task.message,
+    timestamp: Date.now(),
+    phase: state.currentPhase,
+    source: task.source
+  });
+
+  const analysis = analyzeMessage(task.message);
+  task.localAnalysis = analysis;
+  task.localRenderedAt = Date.now();
+
+  showAnalysis(analysis);
+  renderResponses(generateResponses(analysis));
+
   const analysisBadges = $('analysisBadges');
-  analysisBadges.innerHTML = '<span class="analysis-badge ai-badge"> AI Analysis</span>';
+  if (analysisBadges) {
+    analysisBadges.prepend(makeBadge(queued ? 'negative' : 'neutral', queued ? 'Queued latest turn' : 'Instant Local'));
+    if (state.geminiActive && gemini.isReady) {
+      analysisBadges.appendChild(makeBadge('ai-badge', queued ? 'AI waiting for current turn...' : 'AI refining...'));
+    }
+  }
+  $('analysisResults').style.display = 'block';
+
+  applyOfferFromAnalysis(task, analysis);
+  updateSharkTip(analysis);
+  if (analysis.shouldAdvance) {
+    $('advancePhase').style.animation = 'glow 1s infinite';
+  }
+}
+
+function applyOfferFromAnalysis(task, analysis) {
+  if (!analysis?.containsOffer || !Number.isFinite(Number(analysis.offerAmount))) return;
+  const offerAmount = Number(analysis.offerAmount);
+  const duplicate = state.offersReceived.some(offer =>
+    offer.taskId === task.id ||
+    (offer.amount === offerAmount && offer.message === task.message)
+  );
+  if (duplicate) return;
+
+  state.offersReceived.push({
+    amount: offerAmount,
+    message: task.message,
+    timestamp: Date.now(),
+    phase: state.currentPhase,
+    taskId: task.id,
+    source: task.source
+  });
+
+  const evaluation = evaluateDeal(offerAmount);
+  showDealEval(evaluation);
+  updateScoreboard();
+}
+
+function recordLatencySample(task, aiPerf = null, aiApplied = false) {
+  const doneAt = Date.now();
+  const candidates = [
+    task.timing?.contentCapturedAt,
+    task.timing?.voiceDetectedAt,
+    task.timing?.manualInputAt,
+    task.timing?.backgroundReceivedAt,
+    task.timing?.backgroundRelayedAt,
+    task.enqueuedAt
+  ].filter(v => typeof v === 'number');
+  const originAt = candidates.length > 0 ? Math.min(...candidates) : task.enqueuedAt;
+
+  const sample = {
+    id: task.id,
+    source: task.source,
+    e2eMs: Math.max(0, doneAt - originAt),
+    queueWaitMs: Math.max(0, (task.startedAt || doneAt) - task.enqueuedAt),
+    localMs: task.localRenderedAt ? Math.max(0, task.localRenderedAt - (task.startedAt || task.enqueuedAt)) : null,
+    aiMs: task.aiStartedAt && task.aiCompletedAt ? Math.max(0, task.aiCompletedAt - task.aiStartedAt) : null,
+    workerMs: Number(aiPerf?.workerMs) || null,
+    geminiMs: Number(aiPerf?.geminiMs) || null,
+    targetMs: LATENCY_TARGET_MS,
+    targetMet: Math.max(0, doneAt - originAt) <= LATENCY_TARGET_MS,
+    aiApplied
+  };
+
+  perfStats.samples.push(sample);
+  if (perfStats.samples.length > MAX_PERF_SAMPLES) {
+    perfStats.samples.splice(0, perfStats.samples.length - MAX_PERF_SAMPLES);
+  }
+
+  const sorted = perfStats.samples.map(s => s.e2eMs).sort((a, b) => a - b);
+  const p95Index = sorted.length ? Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95)) : 0;
+  perfStats.p95Ms = sorted.length ? sorted[p95Index] : null;
+
+  state.runtimePerf = {
+    targetMs: LATENCY_TARGET_MS,
+    sampleCount: perfStats.samples.length,
+    p95Ms: perfStats.p95Ms,
+    last: sample
+  };
+
+  const level = sample.targetMet ? 'debug' : 'warn';
+  console[level](
+    `[InsureShark][Perf] source=${sample.source} e2e=${sample.e2eMs}ms queue=${sample.queueWaitMs}ms ai=${sample.aiMs ?? 'n/a'}ms p95=${perfStats.p95Ms ?? 'n/a'}ms`
+  );
+
+  task.latencyRecorded = true;
+  return sample;
+}
+
+function appendLatencyBadges(container, sample) {
+  if (!container || !sample) return;
+  container.appendChild(makeBadge(sample.targetMet ? 'positive' : 'negative', `Latency ${sample.e2eMs}ms`));
+  if (Number.isFinite(sample.aiMs)) {
+    container.appendChild(makeBadge('neutral', `AI ${sample.aiMs}ms`));
+  }
+  if (Number.isFinite(sample.workerMs)) {
+    container.appendChild(makeBadge('neutral', `Worker ${sample.workerMs}ms`));
+  }
+  if (Number.isFinite(perfStats.p95Ms)) {
+    container.appendChild(makeBadge(
+      perfStats.p95Ms <= LATENCY_TARGET_MS ? 'positive' : 'negative',
+      `P95 ${perfStats.p95Ms}ms`
+    ));
+  }
+}
+
+async function processWithGemini(task) {
+  const list = $('responsesList');
+  const analysisBadges = $('analysisBadges');
+  if (analysisBadges) {
+    analysisBadges.appendChild(makeBadge('ai-badge', 'AI analyzing...'));
+  }
   $('analysisResults').style.display = 'block';
 
   try {
+    task.aiStartedAt = Date.now();
     const phaseName = PHASES[state.currentPhase]?.name || state.currentPhase;
-    const result = await gemini.analyze(message, phaseName);
+    const result = await gemini.analyze(task.message, phaseName, {
+      requestId: task.id,
+      source: task.source,
+      timing: task.timing
+    });
+    task.aiCompletedAt = Date.now();
+
+    const stale = task.id !== latestQueuedTaskId;
+    const latencySample = recordLatencySample(task, result._perf, !stale);
+    if (stale) {
+      return; // Latest turn already rendered; drop stale AI output.
+    }
 
     // Show agent tactic analysis
-    analysisBadges.innerHTML = `
-      <span class="analysis-badge ai-badge"> AI Powered</span>
-      <span class="analysis-badge negative"> ${result.agentTactic}</span>
-      <span class="analysis-badge ${result.threatLevel > 6 ? 'negative' : result.threatLevel > 3 ? 'neutral' : 'positive'}">Threat: ${result.threatLevel}/10</span>
-    `;
+    clearElement(analysisBadges);
+    analysisBadges.appendChild(makeBadge('ai-badge', 'AI Powered'));
+    analysisBadges.appendChild(makeBadge('negative', result.agentTactic));
+    analysisBadges.appendChild(
+      makeBadge(
+        result.threatLevel > 6 ? 'negative' : result.threatLevel > 3 ? 'neutral' : 'positive',
+        `Threat: ${result.threatLevel}/10`
+      )
+    );
+    appendLatencyBadges(analysisBadges, latencySample);
 
     // Show insider tip
     if (result.insiderTip || result.agentTacticExplain) {
       $('sharkTip').querySelector('.shark-tip-text').textContent = result.insiderTip || result.agentTacticExplain;
     }
 
-    // Render AI-generated responses
-    const responses = result.responses.map((r, i) => ({
+    // Render AI-generated responses (replacing instant local responses)
+    const responses = result.responses.map((r) => ({
       label: `${getIntensityIcon(r.intensity)} ${r.name}`,
       text: r.script,
       intensity: r.effectiveness,
@@ -1337,37 +1783,39 @@ async function processWithGemini(message) {
 
     // Show discounts to ask
     if (result.discountsToAsk && result.discountsToAsk.length > 0) {
-      const discountHtml = result.discountsToAsk.map(d => `<span class="analysis-badge positive"> ${d}</span>`).join('');
-      analysisBadges.innerHTML += discountHtml;
+      result.discountsToAsk.forEach(discount => {
+        analysisBadges.appendChild(makeBadge('positive', discount));
+      });
     }
 
     // Show next move advice
     if (result.nextMove) {
       const nextMoveEl = document.createElement('div');
       nextMoveEl.className = 'ai-next-move';
-      nextMoveEl.innerHTML = `<span class="ai-next-move-label"> Next Move:</span> ${result.nextMove}`;
+      const label = document.createElement('span');
+      label.className = 'ai-next-move-label';
+      label.textContent = ' Next Move:';
+      nextMoveEl.appendChild(label);
+      nextMoveEl.appendChild(document.createTextNode(` ${result.nextMove}`));
       list.appendChild(nextMoveEl);
     }
-
-    // Also run offer detection from the old engine
-    const analysis = analyzeMessage(message);
-    if (analysis.containsOffer) {
-      state.offersReceived.push({ amount: analysis.offerAmount, message, timestamp: Date.now(), phase: state.currentPhase });
-      const evaluation = evaluateDeal(analysis.offerAmount);
-      showDealEval(evaluation);
-      updateScoreboard();
-    }
-
   } catch (err) {
-    console.error('Gemini analysis failed:', err);
-    // Show error and fall back to template engine
-    analysisBadges.innerHTML = `<span class="analysis-badge negative"> AI Error: ${err.message}</span>`;
+    task.aiCompletedAt = Date.now();
+    const latencySample = recordLatencySample(task, null, false);
+    if (task.id !== latestQueuedTaskId) return;
 
-    // Fallback to template analysis
-    const analysis = analyzeMessage(message);
-    const responses = generateResponses(analysis);
-    renderResponses(responses);
-    updateSharkTip(analysis);
+    console.error('Gemini analysis failed:', err);
+    clearElement(analysisBadges);
+    analysisBadges.appendChild(makeBadge('negative', `AI Error: ${err.message}`));
+    analysisBadges.appendChild(makeBadge('neutral', 'Using instant local fallback'));
+    appendLatencyBadges(analysisBadges, latencySample);
+
+    // Keep local fallback on screen; refresh only if missing.
+    if (!task.localPrepared || !task.localAnalysis) {
+      const analysis = analyzeMessage(task.message);
+      renderResponses(generateResponses(analysis));
+      updateSharkTip(analysis);
+    }
   }
 }
 
@@ -1583,29 +2031,55 @@ function evaluateDeal(offeredRate) {
 // ===== RENDERING =====
 function renderResponses(responses) {
   const list = $('responsesList');
-  list.innerHTML = '';
+  clearElement(list);
 
   responses.forEach((resp, i) => {
     const card = document.createElement('div');
     card.className = 'response-card';
     card.style.animationDelay = `${i * 0.1}s`;
 
-    const intensityBars = Array(10).fill(0).map((_, j) =>
-      `<div class="intensity-bar ${j < resp.intensity ? 'filled' : ''}"></div>`
-    ).join('');
+    const header = document.createElement('div');
+    header.className = 'response-header';
 
-    card.innerHTML = `
-      <div class="response-header">
-        <span class="response-label">${resp.label}</span>
-        <div class="response-intensity">${intensityBars}</div>
-      </div>
-      <div class="response-text">${resp.text}</div>
-      <div class="response-actions">
-        <button class="btn-copy" data-text="${encodeURIComponent(resp.text)}"> Copy</button>
-        <button class="btn-read-aloud" data-text="${encodeURIComponent(resp.text)}"> Read</button>
-        <button class="btn-use" data-tactic="${resp.tactic}" data-text="${encodeURIComponent(resp.text)}"> I Used This</button>
-      </div>
-    `;
+    const label = document.createElement('span');
+    label.className = 'response-label';
+    label.textContent = safeText(resp.label);
+    header.appendChild(label);
+
+    const intensityWrap = document.createElement('div');
+    intensityWrap.className = 'response-intensity';
+    for (let j = 0; j < 10; j++) {
+      const bar = document.createElement('div');
+      bar.className = `intensity-bar ${j < Number(resp.intensity || 0) ? 'filled' : ''}`.trim();
+      intensityWrap.appendChild(bar);
+    }
+    header.appendChild(intensityWrap);
+
+    const text = document.createElement('div');
+    text.className = 'response-text';
+    text.textContent = safeText(resp.text);
+
+    const actions = document.createElement('div');
+    actions.className = 'response-actions';
+
+    const copyBtn = document.createElement('button');
+    copyBtn.className = 'btn-copy';
+    copyBtn.dataset.text = encodeURIComponent(safeText(resp.text));
+    copyBtn.textContent = ' Copy';
+
+    const readBtn = document.createElement('button');
+    readBtn.className = 'btn-read-aloud';
+    readBtn.dataset.text = encodeURIComponent(safeText(resp.text));
+    readBtn.textContent = ' Read';
+
+    const useBtn = document.createElement('button');
+    useBtn.className = 'btn-use';
+    useBtn.dataset.tactic = safeText(resp.tactic, 'custom');
+    useBtn.dataset.text = encodeURIComponent(safeText(resp.text));
+    useBtn.textContent = ' I Used This';
+
+    actions.append(copyBtn, readBtn, useBtn);
+    card.append(header, text, actions);
 
     list.appendChild(card);
   });
@@ -1669,7 +2143,7 @@ function renderResponses(responses) {
 
 function showAnalysis(analysis) {
   const container = $('analysisBadges');
-  container.innerHTML = '';
+  clearElement(container);
 
   analysis.keywords.forEach(kw => {
     const badge = document.createElement('span');
@@ -1683,17 +2157,46 @@ function showAnalysis(analysis) {
 
 function showDealEval(evaluation) {
   const container = $('dealScore');
-  container.innerHTML = `
-    <div class="deal-score-circle" style="border-color: ${evaluation.color}; color: ${evaluation.color};">
-      ${evaluation.score}
-    </div>
-    <div class="deal-verdict" style="color: ${evaluation.color}">${evaluation.icon} ${evaluation.verdict}</div>
-    <div class="deal-action">${evaluation.action}</div>
-    <div class="deal-details">
-      ${evaluation.details.map(d => `<div class="deal-detail-item"><span>${d.icon}</span> <span>${d.text}</span></div>`).join('')}
-      <div class="deal-detail-item"><span></span> <span>You'd save $${evaluation.monthlySavings.toFixed(2)}/mo ($${evaluation.annualSavings.toFixed(2)}/yr)</span></div>
-    </div>
-  `;
+  clearElement(container);
+
+  const scoreCircle = document.createElement('div');
+  scoreCircle.className = 'deal-score-circle';
+  scoreCircle.style.borderColor = evaluation.color;
+  scoreCircle.style.color = evaluation.color;
+  scoreCircle.textContent = String(evaluation.score);
+
+  const verdict = document.createElement('div');
+  verdict.className = 'deal-verdict';
+  verdict.style.color = evaluation.color;
+  verdict.textContent = `${safeText(evaluation.icon)} ${safeText(evaluation.verdict)}`.trim();
+
+  const action = document.createElement('div');
+  action.className = 'deal-action';
+  action.textContent = safeText(evaluation.action);
+
+  const details = document.createElement('div');
+  details.className = 'deal-details';
+  (evaluation.details || []).forEach(detail => {
+    const row = document.createElement('div');
+    row.className = 'deal-detail-item';
+    const icon = document.createElement('span');
+    icon.textContent = safeText(detail.icon);
+    const text = document.createElement('span');
+    text.textContent = safeText(detail.text);
+    row.append(icon, text);
+    details.appendChild(row);
+  });
+
+  const savingsRow = document.createElement('div');
+  savingsRow.className = 'deal-detail-item';
+  const savingsIcon = document.createElement('span');
+  savingsIcon.textContent = '';
+  const savingsText = document.createElement('span');
+  savingsText.textContent = `You'd save $${Number(evaluation.monthlySavings).toFixed(2)}/mo ($${Number(evaluation.annualSavings).toFixed(2)}/yr)`;
+  savingsRow.append(savingsIcon, savingsText);
+  details.appendChild(savingsRow);
+
+  container.append(scoreCircle, verdict, action, details);
   $('offerEval').style.display = 'block';
 
   // Show accept deal banner when score is CONSIDER or ACCEPT
@@ -1752,11 +2255,19 @@ function acceptDeal(evaluation) {
   // Show success summary
   const banner = $('acceptDealBanner');
   if (banner) {
-    banner.innerHTML = `<div style="text-align:center;width:100%;padding:8px 0;">
-      <div style="font-size:28px;margin-bottom:6px;"></div>
-      <strong style="font-size:15px;color:var(--accent-green);">Deal Accepted! You saved $${annualSavings.toFixed(0)}/year</strong>
-      <p style="font-size:12px;color:var(--text-secondary);margin-top:4px;">Check the Scoreboard to see your results.</p>
-    </div>`;
+    clearElement(banner);
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'text-align:center;width:100%;padding:8px 0;';
+    const icon = document.createElement('div');
+    icon.style.cssText = 'font-size:28px;margin-bottom:6px;';
+    const title = document.createElement('strong');
+    title.style.cssText = 'font-size:15px;color:var(--accent-green);';
+    title.textContent = `Deal Accepted! You saved $${annualSavings.toFixed(0)}/year`;
+    const subtitle = document.createElement('p');
+    subtitle.style.cssText = 'font-size:12px;color:var(--text-secondary);margin-top:4px;';
+    subtitle.textContent = 'Check the Scoreboard to see your results.';
+    wrap.append(icon, title, subtitle);
+    banner.appendChild(wrap);
     banner.style.background = 'var(--accent-green-light)';
     banner.style.borderColor = 'var(--accent-green)';
   }
@@ -1764,6 +2275,7 @@ function acceptDeal(evaluation) {
   // End session + update state
   state.isActive = false;
   state.lastSaved = { monthlySavings, annualSavings, company: cp.company };
+  resetAnalysisPipeline();
   saveState();
   updateUI();
 
@@ -1771,8 +2283,8 @@ function acceptDeal(evaluation) {
   setTimeout(() => {
     $$('.tab').forEach(t => t.classList.remove('active'));
     $$('.tab-content').forEach(p => p.classList.remove('active'));
-    $('tabScore').classList.add('active');
-    $('scorePanel').classList.add('active');
+    $('tabScoreboard').classList.add('active');
+    $('scoreboardPanel').classList.add('active');
   }, 1800);
 }
 
@@ -1781,8 +2293,7 @@ function showAiError() {
   const card = $('aiErrorCard');
   if (card) card.style.display = 'flex';
   // Update AI status badge
-  const aiStatus = $('aiStatus');
-  if (aiStatus) aiStatus.innerHTML = '<span class="ai-status-dot offline"></span><span class="ai-status-text"> AI offline — using built-in tactics</span>';
+  setAiStatus($('aiStatus'), 'offline', 'AI offline — using built-in tactics');
   state.geminiActive = false;
 }
 
@@ -1810,8 +2321,9 @@ function updateUI() {
   // Session status
   const statusDot = $('sessionStatus').querySelector('.status-dot');
   const statusText = $('sessionStatus').querySelector('.status-text');
-  statusDot.className = `status-dot ${state.isActive ? 'active' : 'inactive'}`;
-  statusText.textContent = state.isActive ? `Negotiating` : 'Inactive';
+  const isLive = Boolean(state.isActive || state.siteEnabled);
+  statusDot.className = `status-dot ${isLive ? 'active' : 'inactive'}`;
+  statusText.textContent = state.isActive ? 'Negotiating' : (state.siteEnabled ? 'Active' : 'Inactive');
 
   // Phase bar
   const phaseIndex = PHASE_ORDER.indexOf(state.currentPhase);
@@ -1854,21 +2366,29 @@ function updateScoreboard() {
 
     // Offer history
     const offerList = $('offerList');
-    offerList.innerHTML = '';
+    clearElement(offerList);
     state.offersReceived.forEach((offer, i) => {
       const savings = cp.currentPremium - offer.amount;
       const pct = (savings / cp.currentPremium * 100).toFixed(1);
       const item = document.createElement('div');
       item.className = 'offer-item';
-      item.innerHTML = `
-        <div>
-          <div class="offer-item-rate" style="color: ${savings > 0 ? '#00E676' : '#FF1744'}">$${offer.amount}/mo</div>
-          <div class="offer-item-meta">${offer.phase} phase · Offer #${i + 1}</div>
-        </div>
-        <div class="offer-item-score" style="color: ${savings > 0 ? '#00E676' : '#FF1744'}">
-          ${savings > 0 ? '↓' : '↑'} ${Math.abs(pct)}%
-        </div>
-      `;
+
+      const left = document.createElement('div');
+      const rate = document.createElement('div');
+      rate.className = 'offer-item-rate';
+      rate.style.color = savings > 0 ? '#00E676' : '#FF1744';
+      rate.textContent = `$${offer.amount}/mo`;
+      const meta = document.createElement('div');
+      meta.className = 'offer-item-meta';
+      meta.textContent = `${safeText(offer.phase)} phase · Offer #${i + 1}`;
+      left.append(rate, meta);
+
+      const score = document.createElement('div');
+      score.className = 'offer-item-score';
+      score.style.color = savings > 0 ? '#00E676' : '#FF1744';
+      score.textContent = `${savings > 0 ? '↓' : '↑'} ${Math.abs(Number(pct))}%`;
+
+      item.append(left, score);
       offerList.appendChild(item);
     });
   }
@@ -1905,15 +2425,27 @@ function showDiscounts() {
   const type = state.customerProfile?.insuranceType || 'auto';
   const discounts = INSURANCE_DISCOUNTS[type] || INSURANCE_DISCOUNTS.auto;
   const list = $('discountsList');
-  list.innerHTML = discounts.map(d => `
-    <div class="discount-item">
-      <div>
-        <div class="discount-name">${d.name}</div>
-        <div class="discount-desc">${d.description}</div>
-      </div>
-      <div class="discount-savings">${d.avgSavings}</div>
-    </div>
-  `).join('');
+  clearElement(list);
+  discounts.forEach(discount => {
+    const item = document.createElement('div');
+    item.className = 'discount-item';
+
+    const left = document.createElement('div');
+    const name = document.createElement('div');
+    name.className = 'discount-name';
+    name.textContent = safeText(discount.name);
+    const desc = document.createElement('div');
+    desc.className = 'discount-desc';
+    desc.textContent = safeText(discount.description);
+    left.append(name, desc);
+
+    const savings = document.createElement('div');
+    savings.className = 'discount-savings';
+    savings.textContent = safeText(discount.avgSavings);
+
+    item.append(left, savings);
+    list.appendChild(item);
+  });
   $('discountsModal').style.display = 'flex';
 }
 
@@ -1921,13 +2453,45 @@ function showRegulations() {
   const stateName = state.customerProfile?.state || 'Default';
   const reg = STATE_REGULATIONS[stateName] || STATE_REGULATIONS.Default;
   const info = $('regulationsInfo');
-  info.innerHTML = `
-    <div class="reg-item"><div class="reg-label">Rate Increases</div><div class="reg-value">${reg.rateIncrease}</div></div>
-    <div class="reg-item"><div class="reg-label">Your Right to Explanation</div><div class="reg-value">${reg.rightToExplanation}</div></div>
-    <div class="reg-item"><div class="reg-label">Regulatory Department</div><div class="reg-value">${reg.department}</div></div>
-    <div class="reg-item"><div class="reg-label">File a Complaint</div><div class="reg-value"><a href="${reg.complaintUrl}" target="_blank" style="color: var(--accent-cyan);">${reg.complaintUrl}</a></div></div>
-    <div class="reg-item"><div class="reg-label"> Leverage Tips</div><div class="reg-value">${reg.specialNotes}</div></div>
-  `;
+  clearElement(info);
+
+  const entries = [
+    ['Rate Increases', reg.rateIncrease],
+    ['Your Right to Explanation', reg.rightToExplanation],
+    ['Regulatory Department', reg.department],
+    ['Leverage Tips', reg.specialNotes]
+  ];
+
+  entries.forEach(([labelText, valueText]) => {
+    const row = document.createElement('div');
+    row.className = 'reg-item';
+    const label = document.createElement('div');
+    label.className = 'reg-label';
+    label.textContent = labelText;
+    const value = document.createElement('div');
+    value.className = 'reg-value';
+    value.textContent = safeText(valueText);
+    row.append(label, value);
+    info.appendChild(row);
+  });
+
+  const complaintRow = document.createElement('div');
+  complaintRow.className = 'reg-item';
+  const complaintLabel = document.createElement('div');
+  complaintLabel.className = 'reg-label';
+  complaintLabel.textContent = 'File a Complaint';
+  const complaintValue = document.createElement('div');
+  complaintValue.className = 'reg-value';
+  const complaintLink = document.createElement('a');
+  complaintLink.href = safeText(reg.complaintUrl);
+  complaintLink.target = '_blank';
+  complaintLink.rel = 'noopener noreferrer';
+  complaintLink.style.color = 'var(--accent-cyan)';
+  complaintLink.textContent = safeText(reg.complaintUrl);
+  complaintValue.appendChild(complaintLink);
+  complaintRow.append(complaintLabel, complaintValue);
+  info.appendChild(complaintRow);
+
   $('regulationsModal').style.display = 'flex';
 }
 
@@ -1955,10 +2519,26 @@ function getTemplateVars() {
 // ===== PERSISTENCE =====
 function saveState() {
   try {
+    if (state.privacy?.ephemeral) {
+      if (typeof chrome !== 'undefined' && chrome.storage) {
+        chrome.storage.local.remove('sharkState');
+      } else {
+        localStorage.removeItem('sharkState');
+      }
+      return;
+    }
+
+    const persistedState = {
+      ...state,
+      conversationHistory: (state.conversationHistory || []).slice(-100),
+      offersReceived: (state.offersReceived || []).slice(-50),
+      tacticsUsed: (state.tacticsUsed || []).slice(-50)
+    };
+
     if (typeof chrome !== 'undefined' && chrome.storage) {
-      chrome.storage.local.set({ sharkState: state });
+      chrome.storage.local.set({ sharkState: persistedState });
     } else {
-      localStorage.setItem('sharkState', JSON.stringify(state));
+      localStorage.setItem('sharkState', JSON.stringify(persistedState));
     }
   } catch (e) { /* silent */ }
 }
@@ -1969,15 +2549,21 @@ function loadState() {
       chrome.storage.local.get('sharkState', (data) => {
         if (data.sharkState) {
           state = { ...state, ...data.sharkState };
+          if (!state.privacy) state.privacy = { ephemeral: false };
           if (state.isActive) updateUI();
         }
+        const privacyCheckbox = $('privacyEphemeral');
+        if (privacyCheckbox) privacyCheckbox.checked = Boolean(state.privacy?.ephemeral);
       });
     } else {
       const saved = localStorage.getItem('sharkState');
       if (saved) {
         state = { ...state, ...JSON.parse(saved) };
+        if (!state.privacy) state.privacy = { ephemeral: false };
         if (state.isActive) updateUI();
       }
+      const privacyCheckbox = $('privacyEphemeral');
+      if (privacyCheckbox) privacyCheckbox.checked = Boolean(state.privacy?.ephemeral);
     }
   } catch (e) { /* silent */ }
 }
@@ -1987,31 +2573,51 @@ function loadState() {
 // Use chrome.storage.onChanged as the message bus (background writes, sidepanel reads).
 function initStorageListener() {
   if (typeof chrome === 'undefined' || !chrome.storage) return;
+  const relay = globalThis.InsureSharkRelayBus;
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
 
     // Agent message auto-relayed from content script → background → storage
-    if (changes.agentMessage && changes.agentMessage.newValue) {
-      const { text } = changes.agentMessage.newValue;
+    const agentMessage = relay?.readChange
+      ? relay.readChange(changes, 'agentMessage', 90000)
+      : changes.agentMessage?.newValue || null;
+    if (agentMessage) {
+      const { text, timing } = agentMessage;
       if (text && state.isActive) {
         $('agentMessageInput').value = text;
-        processAgentMessage();
+        processAgentMessage({
+          message: text,
+          source: 'chat_auto',
+          timing: {
+            ...timing,
+            _ts: agentMessage._ts,
+            sidepanelReceivedAt: Date.now()
+          }
+        });
         // Flash the input to show auto-detection
         $('agentMessageInput').classList.add('auto-detected');
         setTimeout(() => $('agentMessageInput').classList.remove('auto-detected'), 2000);
       }
+      if (chrome.storage?.local) chrome.storage.local.remove('agentMessage');
     }
 
     // Chat detected on a tab
-    if (changes.chatDetected && changes.chatDetected.newValue) {
-      const { url } = changes.chatDetected.newValue;
+    const chatDetected = relay?.readChange
+      ? relay.readChange(changes, 'chatDetected', 90000)
+      : changes.chatDetected?.newValue || null;
+    if (chatDetected) {
+      const { url } = chatDetected;
       const banner = $('chatDetectedBanner');
       if (banner) {
         banner.style.display = 'flex';
-        banner.querySelector('.chat-detected-url').textContent =
-          url ? new URL(url).hostname : 'insurance site';
+        let host = 'insurance site';
+        if (url) {
+          try { host = new URL(url).hostname; } catch (_) { host = 'insurance site'; }
+        }
+        banner.querySelector('.chat-detected-url').textContent = host;
       }
+      if (chrome.storage?.local) chrome.storage.local.remove('chatDetected');
     }
   });
 }
@@ -2021,7 +2627,11 @@ function loadSavingsHistory() {
   if (typeof chrome === 'undefined' || !chrome.storage) return;
   chrome.storage.local.get(['savingsHistory', 'totalSaved'], (data) => {
     const history = data.savingsHistory || [];
-    if (history.length === 0) return;
+    if (history.length === 0) {
+      const section = $('savingsHistorySection');
+      if (section) section.style.display = 'none';
+      return;
+    }
     renderSavingsHistory(history);
   });
 }
@@ -2034,18 +2644,35 @@ function renderSavingsHistory(history) {
   const totalSavedMonthly = history.reduce((sum, h) => sum + (h.savings || 0), 0);
   const totalSavedAnnual = totalSavedMonthly * 12;
 
-  $('savingsHistoryList').innerHTML = history.slice(0, 8).map(h => `
-    <div class="history-item">
-      <div class="history-item-left">
-        <div class="history-item-company">${h.company || 'Unknown'} · ${h.insuranceType || 'auto'}</div>
-        <div class="history-item-date">${h.date || ''}</div>
-      </div>
-      <div class="history-item-right">
-        <div class="history-savings">$${(h.savings || 0).toFixed(0)}/mo</div>
-        <div class="history-annual">$${((h.savings || 0) * 12).toFixed(0)}/yr saved</div>
-      </div>
-    </div>
-  `).join('');
+  const list = $('savingsHistoryList');
+  clearElement(list);
+  history.slice(0, 8).forEach(entry => {
+    const item = document.createElement('div');
+    item.className = 'history-item';
+
+    const left = document.createElement('div');
+    left.className = 'history-item-left';
+    const company = document.createElement('div');
+    company.className = 'history-item-company';
+    company.textContent = `${safeText(entry.company, 'Unknown')} · ${safeText(entry.insuranceType, 'auto')}`;
+    const date = document.createElement('div');
+    date.className = 'history-item-date';
+    date.textContent = safeText(entry.date);
+    left.append(company, date);
+
+    const right = document.createElement('div');
+    right.className = 'history-item-right';
+    const savings = document.createElement('div');
+    savings.className = 'history-savings';
+    savings.textContent = `$${(entry.savings || 0).toFixed(0)}/mo`;
+    const annual = document.createElement('div');
+    annual.className = 'history-annual';
+    annual.textContent = `$${((entry.savings || 0) * 12).toFixed(0)}/yr saved`;
+    right.append(savings, annual);
+
+    item.append(left, right);
+    list.appendChild(item);
+  });
 
   if ($('totalSharkSavings')) {
     $('totalSharkSavings').textContent = `$${totalSavedAnnual.toFixed(0)}`;
@@ -2086,21 +2713,50 @@ function showAISummary(summary, result) {
   const modal = document.createElement('div');
   modal.className = 'ai-summary-modal';
   const gradeColor = { A: '#00E676', B: '#40C4FF', C: '#FFD93D', D: '#FF6B35', F: '#FF1744' }[summary.grade] || '#888';
-  modal.innerHTML = `
-    <div class="ai-summary-inner">
-      <div class="ai-summary-header">
-        <div class="ai-summary-grade" style="color:${gradeColor}">${summary.grade}</div>
-        <div>
-          <div class="ai-summary-title">Negotiation Complete</div>
-          <div class="ai-summary-sub">$${result.savings.toFixed(0)}/mo · $${(result.savings * 12).toFixed(0)}/yr saved</div>
-        </div>
-      </div>
-      <div class="ai-summary-section"><strong> What You Did Well</strong><p>${summary.didWell}</p></div>
-      <div class="ai-summary-section"><strong> Improve Next Time</strong><p>${summary.improve}</p></div>
-      <div class="ai-summary-section"><strong> Insider Tip</strong><p>${summary.tip}</p></div>
-      <button class="ai-summary-close" onclick="this.closest('.ai-summary-modal').remove();">Close</button>
-    </div>
-  `;
+
+  const inner = document.createElement('div');
+  inner.className = 'ai-summary-inner';
+
+  const header = document.createElement('div');
+  header.className = 'ai-summary-header';
+  const grade = document.createElement('div');
+  grade.className = 'ai-summary-grade';
+  grade.style.color = gradeColor;
+  grade.textContent = safeText(summary.grade, 'N/A');
+  const right = document.createElement('div');
+  const title = document.createElement('div');
+  title.className = 'ai-summary-title';
+  title.textContent = 'Negotiation Complete';
+  const sub = document.createElement('div');
+  sub.className = 'ai-summary-sub';
+  sub.textContent = `$${result.savings.toFixed(0)}/mo · $${(result.savings * 12).toFixed(0)}/yr saved`;
+  right.append(title, sub);
+  header.append(grade, right);
+
+  const makeSection = (heading, text) => {
+    const section = document.createElement('div');
+    section.className = 'ai-summary-section';
+    const strong = document.createElement('strong');
+    strong.textContent = heading;
+    const paragraph = document.createElement('p');
+    paragraph.textContent = safeText(text);
+    section.append(strong, paragraph);
+    return section;
+  };
+
+  const close = document.createElement('button');
+  close.className = 'ai-summary-close';
+  close.textContent = 'Close';
+  close.addEventListener('click', () => modal.remove());
+
+  inner.append(
+    header,
+    makeSection(' What You Did Well', summary.didWell),
+    makeSection(' Improve Next Time', summary.improve),
+    makeSection(' Insider Tip', summary.tip),
+    close
+  );
+  modal.appendChild(inner);
   document.body.appendChild(modal);
 }
 
@@ -2162,25 +2818,46 @@ function showCompetitorLinks() {
   const cp = state.customerProfile;
   const currentCompany = cp?.company || '';
 
-  modal.innerHTML = `
-    <div class="competitor-modal-inner">
-      <div class="competitor-modal-header">
-        <h3>🃏 Get Competitor Quotes</h3>
-        <button onclick="this.closest('.competitor-modal').remove();">×</button>
-      </div>
-      <p class="competitor-modal-sub">Open these in new tabs to get real quotes — use them as leverage in your negotiation.</p>
-      <div class="competitor-links">
-        ${Object.entries(COMPETITOR_QUOTE_LINKS)
-          .filter(([name]) => name !== currentCompany)
-          .map(([name, url]) => `
-            <a href="${url}" target="_blank" class="competitor-link-item">
-              <span class="competitor-link-name">${name}</span>
-              <span class="competitor-link-arrow">→ Get Quote</span>
-            </a>
-          `).join('')}
-      </div>
-    </div>
-  `;
+  const inner = document.createElement('div');
+  inner.className = 'competitor-modal-inner';
+  const header = document.createElement('div');
+  header.className = 'competitor-modal-header';
+  const title = document.createElement('h3');
+  title.textContent = '🃏 Get Competitor Quotes';
+  const close = document.createElement('button');
+  close.textContent = '×';
+  close.addEventListener('click', () => modal.remove());
+  header.append(title, close);
+
+  const sub = document.createElement('p');
+  sub.className = 'competitor-modal-sub';
+  sub.textContent = 'Open these in new tabs to get real quotes — use them as leverage in your negotiation.';
+
+  const links = document.createElement('div');
+  links.className = 'competitor-links';
+  Object.entries(COMPETITOR_QUOTE_LINKS)
+    .filter(([name]) => name !== currentCompany)
+    .forEach(([name, url]) => {
+      const link = document.createElement('a');
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.className = 'competitor-link-item';
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'competitor-link-name';
+      nameEl.textContent = name;
+
+      const arrow = document.createElement('span');
+      arrow.className = 'competitor-link-arrow';
+      arrow.textContent = '→ Get Quote';
+
+      link.append(nameEl, arrow);
+      links.appendChild(link);
+    });
+
+  inner.append(header, sub, links);
+  modal.appendChild(inner);
   document.body.appendChild(modal);
 }
 
@@ -2222,11 +2899,14 @@ document.addEventListener('DOMContentLoaded', () => {
         recordSessionResult();
         state.isActive = false;
         state.currentPhase = 'OPENING';
+        resetAnalysisPipeline();
         updateUI();
         saveState();
+        if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+          chrome.runtime.sendMessage({ type: 'SESSION_ENDED' });
+        }
         loadSavingsHistory();
       }
     });
   }
 });
-

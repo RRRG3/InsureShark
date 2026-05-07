@@ -277,6 +277,7 @@
           </div>
         </div>
 
+        <div class="section-card">
           <div class="input-group">
             <label>Policy Renewal Date (optional)</label>
             <input
@@ -284,6 +285,27 @@
               id="renewalDate"
               class="input-field"
             />
+          </div>
+
+          <div class="input-group">
+            <label>Worker Auth Token (required by secured backend)</label>
+            <input
+              type="password"
+              id="workerAuthToken"
+              class="input-field"
+              placeholder="Paste your worker bearer token"
+              autocomplete="off"
+            />
+          </div>
+
+          <label class="checkbox-item">
+            <input type="checkbox" id="privacyEphemeral" />
+            Ephemeral session mode (don't persist transcript or conversation history)
+          </label>
+
+          <div class="setup-inline-actions">
+            <button class="btn-small" id="enableSiteAccess">Enable on this website</button>
+            <button class="btn-small" id="clearAllDataBtn">Clear saved data</button>
           </div>
         </div>
 
@@ -637,7 +659,8 @@
       </section>
     </div>
 
-    <script src="training_data.js"></script>
+    <script src="../utils/relay-bus.js"></script>
+    <script src="ui-utils.js"></script>
     <script src="gemini.js"></script>
     <script src="sidepanel.js"></script>
   </body>
